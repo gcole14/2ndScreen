@@ -29,6 +29,24 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::{compose, win};
 
 const LABEL: &str = "browser";
+const SIGNIN: &str = "browser-signin";
+
+/// The browser's own profile (cookies, logins, cache), apart from the deck's
+/// so clearing it never touches the deck's saved state.
+fn profile_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    Ok(app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("browser"))
+}
+
+/// Bundled extensions (uBlock Origin Lite, the ad blocker), one unpacked
+/// extension per folder. Both browser windows share a profile, so both must
+/// be created with the same extension options.
+fn with_extensions<'a>(app: &AppHandle, b: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    let dir = app.path().resource_dir().ok().map(|d| d.join("extensions")).filter(|d| d.is_dir());
+    match dir {
+        Some(d) => b.browser_extensions_enabled(true).extensions_path(d),
+        None => b.browser_extensions_enabled(true),
+    }
+}
 
 /// Where the page window is now (physical px), and whether it's showing.
 /// The open page's document title (the window's own title is fixed).
@@ -66,8 +84,9 @@ pub fn ensure(app: &AppHandle, url: Url) -> Result<WebviewWindow, String> {
     }
     let deck = app.get_webview_window("main").ok_or("no deck window")?;
     let (a1, a2, a3) = (app.clone(), app.clone(), app.clone());
-    let w = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(url))
+    let w = with_extensions(app, WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(url)))
         .title("2ndScreen browser")
+        .data_directory(profile_dir(app)?)
         .parent(&deck)
         .map_err(|e| e.to_string())?
         .decorations(false)
@@ -199,4 +218,59 @@ pub fn act(app: &AppHandle, action: &str) -> Result<(), String> {
         _ => return Err(format!("unknown browser action {action}")),
     }
     .map_err(|e| e.to_string())
+}
+
+/// Page zoom, in percent.
+pub fn zoom(app: &AppHandle, percent: f64) {
+    if let Some(page) = get(app) {
+        let _ = page.set_zoom((percent / 100.0).clamp(0.25, 5.0));
+    }
+}
+
+/// A normal, full-size window on your main screen with the same profile, for
+/// signing in to sites comfortably (keyboard, pop-ups and all). Whatever you
+/// sign in to here is signed in on the deck too. Closing it reloads the
+/// deck's page.
+pub fn sign_in(app: &AppHandle, url: Url) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window(SIGNIN) {
+        w.navigate(url).map_err(|e| e.to_string())?;
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    let w = with_extensions(app, WebviewWindowBuilder::new(app, SIGNIN, WebviewUrl::External(url)))
+        .title("Sign in · 2ndScreen browser")
+        .data_directory(profile_dir(app)?)
+        .inner_size(1000.0, 820.0)
+        .min_inner_size(480.0, 480.0)
+        .center()
+        .focused(true)
+        .on_navigation(allowed)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let app2 = app.clone();
+    w.on_window_event(move |e| {
+        if let WindowEvent::Destroyed = e {
+            if let Some(page) = get(&app2) {
+                let _ = page.reload();
+            }
+        }
+    });
+    Ok(())
+}
+
+/// Sign out of everything: cookies, logins, cache and site storage.
+pub fn clear(app: &AppHandle) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window(SIGNIN) {
+        let _ = w.close();
+    }
+    let page = match get(app) {
+        Some(p) => p,
+        None => ensure(app, "about:blank".parse().unwrap())?,
+    };
+    page.clear_all_browsing_data().map_err(|e| e.to_string())?;
+    page.navigate("about:blank".parse().unwrap()).map_err(|e| e.to_string())?;
+    *TITLE.lock().unwrap() = String::new();
+    let _ = app.emit_to("main", "browser-page", json!({ "url": "about:blank", "loading": false, "title": "", "cleared": true }));
+    Ok(())
 }

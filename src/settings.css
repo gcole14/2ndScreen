@@ -219,3 +219,5 @@ input[type=range] { width: 260px; accent-color: var(--accent); }
 /* Advanced: updates */
 .update-row { margin: 10px 0 4px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 9px; }
 .update-notes { display: block; white-space: pre-line; margin-top: 4px; }
+.dch-row input { min-width: 0; }
+.dch-row .bl-name { width: 150px; flex: 0 0 150px; }

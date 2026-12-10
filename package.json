@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "tauri": "tauri",
-    "release": "node tools/release.mjs"
+    "release": "node tools/release.mjs",
+    "adblock": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/fetch-adblock.ps1"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

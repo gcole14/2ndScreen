@@ -39,6 +39,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Fetch the browser widget's ad blocker (pinned, hash-checked)
+        run: npm run adblock
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

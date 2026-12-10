@@ -315,14 +315,14 @@ function mountOne(host, w) {
   const type = WIDGETS[w?.type];
   if (!type) { host.textContent = `Unknown widget "${w?.type}"`; return; }
   try {
-    mounted.push(type.create(host, widgetOptions(type, w, config.widgets.location), { invoke, discord }));
+    mounted.push(type.create(host, widgetOptions(type, w, config.widgets.location), { invoke, discord, browser: config.browser }));
   } catch (e) {
     host.textContent = `${type.title}: ${e?.message ?? e}`;
   }
 }
 
 function mountWidgets() {
-  const key = JSON.stringify(config.widgets);
+  const key = JSON.stringify([config.widgets, config.browser]);
   if (key === mountedKey) return;
   mountedKey = key;
   for (const m of mounted) try { m.destroy?.(); } catch { /* ignore */ }

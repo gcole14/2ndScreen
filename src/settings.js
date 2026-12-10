@@ -1,7 +1,7 @@
 // 2ndScreen settings window: edits config.json. Saving writes the file and
 // the deck reloads it immediately.
 
-import { WIDGETS, LOCATION_FIELDS, WEATHER_DEFAULTS } from "./widgets.js";
+import { WIDGETS, LOCATION_FIELDS, WEATHER_DEFAULTS, SEARCH_ENGINES, BROWSER_DEFAULTS, parseLinks } from "./widgets.js";
 import { migrateWidgets, widgetOptions } from "./model.js";
 import { createObs } from "./obs.js";
 import { enableDrag } from "./drag.js";
@@ -878,6 +878,104 @@ function discordChannelsEditor(w) {
     h("small", { class: "hint" }, "On the deck, tabs above the chat flip between these; tabs you're not looking at count new messages. While you're in a voice channel, its own chat is the first tab."));
 }
 
+
+// The browser widget's settings (config.browser), shared by every browser widget.
+const SIGNIN_SITES = [
+  ["Google", "https://accounts.google.com/"],
+  ["Microsoft", "https://login.live.com/"],
+  ["GitHub", "https://github.com/login"],
+  ["Reddit", "https://www.reddit.com/login/"],
+];
+function browserCard() {
+  const B = cfg.browser ?? {};
+  const setB = (k, v) => {
+    cfg.browser = B;
+    if (v === "" || v == null || (Array.isArray(v) && !v.length) || v === BROWSER_DEFAULTS[k]) delete B[k]; else B[k] = v;
+    if (!Object.keys(B).length) delete cfg.browser;
+  };
+  const opened = () => invoke("browser_state").then((st) => (st?.url && /^https?:/.test(st.url) ? st : null)).catch(() => null);
+  const normalize = (u) => (/^[a-z][a-z0-9+.-]*:\/\//i.test(u.trim()) ? u.trim() : `https://${u.trim()}`);
+
+  // Home page
+  const homeBox = text(() => B.home, (v) => setB("home", v.trim()), { placeholder: BROWSER_DEFAULTS.home });
+  const useOpen = h("button", { class: "btn small", onclick: async () => {
+    const st = await opened();
+    if (!st) return toast("Nothing's open in the browser widget right now.", true);
+    homeBox.value = st.url; setB("home", st.url); touch();
+  } }, "Use the page that's open now");
+
+  // Search engine
+  const engine = B.search ?? BROWSER_DEFAULTS.search;
+  const searchPick = choose([...SEARCH_ENGINES.map(([k, name]) => [k, name]), ["custom", "Custom…"]], () => engine, (v) => setB("search", v));
+  const customBox = engine === "custom" && field("Search address", text(() => B.searchUrl, (v) => setB("searchUrl", v.trim()), { placeholder: "https://example.com/search?q=%s" }),
+    "Put %s where the search words go.");
+
+  // Zoom
+  const zoomPick = choose([75, 90, 100, 110, 125, 150, 175].map((z) => [z, `${z}%`]), () => B.zoom ?? BROWSER_DEFAULTS.zoom, (v) => setB("zoom", Number(v)));
+
+  // Quick links
+  const links = () => parseLinks(B.links ?? []).map((l) => ({ ...l }));
+  const commitLinks = (n) => { setB("links", n); touch(true); };
+  const moveL = (i, d) => { const n = links(), j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; commitLinks(n); };
+  const linkRows = links().map((l, i) => h("div", { class: "dch-row" },
+    h("input", { type: "text", value: l.name, class: "bl-name", placeholder: "Name", oninput: (e) => { const n = links(); n[i].name = e.target.value; setB("links", n); touch(); } }),
+    h("input", { type: "text", value: l.url, class: "grow", placeholder: "Address", oninput: (e) => { const n = links(); n[i].url = e.target.value; setB("links", n); touch(); } }),
+    h("button", { class: "btn icon", title: "Move up", onclick: () => moveL(i, -1) }, "↑"),
+    h("button", { class: "btn icon", title: "Move down", onclick: () => moveL(i, 1) }, "↓"),
+    h("button", { class: "btn icon danger", title: "Remove", onclick: () => { const n = links(); n.splice(i, 1); commitLinks(n); } }, "✕")));
+  const newName = h("input", { type: "text", placeholder: "Name (e.g. YouTube)" });
+  const newUrl = h("input", { type: "text", placeholder: "Address (e.g. youtube.com)" });
+  const addLink = h("button", { class: "btn small", onclick: () => {
+    if (!newUrl.value.trim()) return toast("Type the link's address first.", true);
+    commitLinks([...links(), { name: newName.value.trim() || newUrl.value.trim().replace(/^https?:\/\/(www\.)?/, "").split("/")[0], url: normalize(newUrl.value) }]);
+  } }, "Add");
+  const addOpen = h("button", { class: "btn small", onclick: async () => {
+    const st = await opened();
+    if (!st) return toast("Nothing's open in the browser widget right now.", true);
+    // "Nautilus Build Guide : Echoes…" -> "Nautilus Build Guide"
+    let name = (st.title || "").split(/\s[|:–—-]\s/)[0].trim() || new URL(st.url).hostname.replace(/^www\./, "");
+    if (name.length > 24) name = name.slice(0, 24).replace(/\s+\S*$/, "") + "…";
+    commitLinks([...links(), { name, url: st.url }]);
+  } }, "Add the page that's open now");
+
+  // Accounts
+  const signIn = (url) => invoke("browser_signin", { url }).then(() => toast("A sign-in window opened. Close it when you're done; the deck's page reloads signed in."))
+    .catch((e) => toast(`Couldn't open the sign-in window: ${e}`, true));
+  const siteBox = h("input", { type: "text", placeholder: "Another site, e.g. twitch.tv" });
+  const clearBtn = h("button", { class: "btn small danger", onclick: async () => {
+    const ok = await dialog.ask("Sign out of every site in the browser widget and clear its history, cookies and cache?", { title: "2ndScreen", kind: "warning", okLabel: "Sign out of everything" });
+    if (!ok) return;
+    invoke("browser_clear").then(() => toast("Signed out of everything. The browser is fresh."))
+      .catch((e) => toast(`Couldn't clear the browser: ${e}`, true));
+  } }, "Sign out of everything…");
+
+  return h("div", { class: "card" },
+    h("h3", { class: "card-title" }, "Web browser"),
+    h("p", { class: "subtle" }, "For the Web browser widget. Add one from Swipe pages below. Ads and trackers are blocked (uBlock Origin Lite, built in)."),
+    h("div", { class: "two" },
+      field("Home page", homeBox, "Where ⌂ goes, and the first page the widget opens."),
+      field("Search with", searchPick, "What you type in the bar that isn't an address is searched here.")),
+    h("div", { class: "row", style: { gap: "8px", marginBottom: "10px" } }, useOpen),
+    customBox,
+    h("div", { class: "two" }, field("Page zoom", zoomPick, "Bigger text on a small screen, or more of the page."), h("span")),
+    h("div", { class: "field dch" },
+      h("span", { class: "flabel" }, "Quick links"),
+      linkRows.length ? h("div", { class: "dch-list" }, linkRows) : h("small", { class: "hint" }, "None yet. They show as buttons under the address bar."),
+      h("div", { class: "row dch-add" }, newName, newUrl, addLink),
+      h("div", { class: "row dch-add" }, addOpen)),
+    h("div", { class: "field" },
+      h("span", { class: "flabel" }, "Accounts"),
+      h("small", { class: "hint" }, "Sign in here, in a full-size window on this screen with your keyboard. The widget uses the same sign-ins. The browser keeps its own profile, separate from Edge and Chrome."),
+      h("div", { class: "row", style: { gap: "8px", flexWrap: "wrap", marginTop: "6px" } },
+        SIGNIN_SITES.map(([name, url]) => h("button", { class: "btn small", onclick: () => signIn(url) }, `Sign in to ${name}`))),
+      h("div", { class: "row dch-add" }, siteBox, h("button", { class: "btn small", onclick: () => {
+        if (!siteBox.value.trim()) return toast("Type the site's address first.", true);
+        signIn(normalize(siteBox.value));
+      } }, "Open to sign in")),
+      h("small", { class: "hint" }, "Google sometimes refuses sign-in from apps' built-in browsers (\"This browser or app may not be secure\"). If that happens, most Google pages still work signed out."),
+      h("div", { class: "row", style: { marginTop: "8px" } }, clearBtn)));
+}
+
 function renderWidgets() {
   const W = cfg.widgets;
   W.location ??= {};
@@ -983,6 +1081,7 @@ function renderWidgets() {
     h("h2", {}, "Widgets & profiles"),
     h("p", { class: "lead" }, "One widget stays at the top of the touchscreen. Below it, swipe left and right through pages of widgets, or tap the dots."),
     h("div", { class: "layout-grid" }, topCard, h("div", {}, locCard, dcCard)),
+    browserCard(),
     h("h3", {}, "Swipe pages"),
     pageCards.length ? pageCards : h("p", { class: "subtle" }, "No pages. The top widget fills the widget area."),
     addPage,

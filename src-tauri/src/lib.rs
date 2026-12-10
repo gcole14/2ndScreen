@@ -334,7 +334,8 @@ async fn league_data(state: tauri::State<'_, State>) -> Result<Value, String> {
 
 // ---- Browser widget (see browser.rs). Rects are the page area in the deck's CSS px.
 #[tauri::command]
-async fn browser_show(url: Option<String>, x: f64, y: f64, w: f64, h: f64, r: Option<f64>, app: AppHandle) -> Result<(), String> {
+#[allow(clippy::too_many_arguments)]
+async fn browser_show(url: Option<String>, x: f64, y: f64, w: f64, h: f64, r: Option<f64>, zoom: Option<f64>, app: AppHandle) -> Result<(), String> {
     let url = url.as_deref().map(browser::parse).transpose()?;
     let existed = app.get_webview_window("browser").is_some();
     let page = browser::ensure(&app, url.clone().unwrap_or_else(|| "about:blank".parse().unwrap()))?;
@@ -343,6 +344,7 @@ async fn browser_show(url: Option<String>, x: f64, y: f64, w: f64, h: f64, r: Op
             page.navigate(u).map_err(|e| e.to_string())?;
         }
     }
+    browser::zoom(&app, zoom.unwrap_or(100.0));
     browser::place(&app, x, y, w, h, r.unwrap_or(0.0))
 }
 
@@ -371,6 +373,21 @@ async fn browser_act(action: String, app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 async fn browser_keyboard(on: bool, app: AppHandle) -> bool {
     browser::keyboard(&app, on)
+}
+
+#[tauri::command]
+async fn browser_zoom(percent: f64, app: AppHandle) {
+    browser::zoom(&app, percent);
+}
+
+#[tauri::command]
+async fn browser_signin(url: String, app: AppHandle) -> Result<(), String> {
+    browser::sign_in(&app, browser::parse(&url)?)
+}
+
+#[tauri::command]
+async fn browser_clear(app: AppHandle) -> Result<(), String> {
+    browser::clear(&app)
 }
 
 /// The page that's open (if any), for a widget that's just been shown.
@@ -707,7 +724,8 @@ pub fn run() {
             obs_settings, current_foreground, pid_alive, list_windows, league_data, list_displays,
             open_settings, take_settings_selection, place_window, import_icon, deck_log,
             discord_configure, discord_status, discord_login, discord_rpc, discord_send, deck_focus, app_info, update_check, update_install, t3_status,
-            browser_show, browser_place, browser_hide, browser_go, browser_act, browser_keyboard, browser_state
+            browser_show, browser_place, browser_hide, browser_go, browser_act, browser_keyboard, browser_state,
+            browser_zoom, browser_signin, browser_clear
         ])
         // Custom button images, served to both windows as http://tdicon.localhost/<name>
         .register_uri_scheme_protocol("tdicon", |ctx, request| {

@@ -57,12 +57,13 @@
                 { id: args.args.guild_id + "1", name: "announcements", type: 5 }, { id: args.args.guild_id + "2", name: "general", type: 0 },
                 { id: args.args.guild_id + "3", name: "Lobby", type: 2 }, { id: args.args.guild_id + "4", name: "memes", type: 0 }] };
               return null;
+            case "browser_state": return { url: "https://www.mobafire.com/league-of-legends/build/nautilus", title: "Nautilus Build Guide : Echoes From The Deep" };
             default: return null;
           }
         },
       },
       event: { listen: async (name, cb) => { (window.__listeners ??= {})[name] = cb; return () => {}; } },
-      dialog: { open: async (o) => o?.filters ? "C:\\Pictures\\test-icon.png" : "C:\\Games\\Test\\game.exe" },
+      dialog: { ask: async () => true, open: async (o) => o?.filters ? "C:\\Pictures\\test-icon.png" : "C:\\Games\\Test\\game.exe" },
       window: { getCurrentWindow: () => ({ onCloseRequested: () => {} }) },
       webview: { getCurrentWebview: () => ({ onDragDropEvent: async (cb) => { window.__fileDrop = cb; return () => {}; } }) },
     };

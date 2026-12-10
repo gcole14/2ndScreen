@@ -32,3 +32,6 @@ src-tauri/gen/schemas/
 
 # Copy of a personal config.json and icons, used only by the local harnesses
 tools/userdata/
+
+# The browser widget's ad blocker, downloaded by `npm run adblock` (tools/fetch-adblock.ps1)
+src-tauri/extensions/

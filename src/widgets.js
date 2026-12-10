@@ -870,30 +870,50 @@ const toUrl = (t, search) => {
   t = t.trim();
   if (!t) return null;
   if (looksLikeUrl(t)) return /^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : `https://${t}`;
-  return String(search || "https://duckduckgo.com/?q=%s").replace("%s", encodeURIComponent(t));
+  return String(search || "https://www.google.com/search?q=%s").replace("%s", encodeURIComponent(t));
 };
 const shortUrl = (u) => {
   try { const x = new URL(u); return x.hostname.replace(/^www\./, "") + (x.pathname.length > 1 ? x.pathname : ""); }
   catch { return u || ""; }
 };
-const parseLinks = (s) => String(s ?? "").split(/[\n,]+/).map((p) => p.trim()).filter(Boolean).map((p) => {
-  const i = p.indexOf("=");
-  const [name, url] = i > 0 ? [p.slice(0, i).trim(), p.slice(i + 1).trim()] : [shortUrl(toUrl(p)), p];
-  return { name, url };
-});
+// Quick links: [{ name, url }] (or the older "Name=address, ..." text).
+export const parseLinks = (s) => (Array.isArray(s) ? s.filter((l) => l?.url).map((l) => ({ name: l.name || shortUrl(toUrl(l.url)), url: l.url }))
+  : String(s ?? "").split(/[\n,]+/).map((p) => p.trim()).filter(Boolean).map((p) => {
+    const i = p.indexOf("=");
+    const [name, url] = i > 0 ? [p.slice(0, i).trim(), p.slice(i + 1).trim()] : [shortUrl(toUrl(p)), p];
+    return { name, url };
+  }));
+
+// Settings → Widgets → Web browser (config.browser), shared by every browser widget.
+export const SEARCH_ENGINES = [
+  ["google", "Google", "https://www.google.com/search?q=%s"],
+  ["duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q=%s"],
+  ["bing", "Bing", "https://www.bing.com/search?q=%s"],
+  ["brave", "Brave Search", "https://search.brave.com/search?q=%s"],
+  ["startpage", "Startpage", "https://www.startpage.com/do/search?q=%s"],
+  ["kagi", "Kagi", "https://kagi.com/search?q=%s"],
+  ["ecosia", "Ecosia", "https://www.ecosia.org/search?q=%s"],
+  ["perplexity", "Perplexity", "https://www.perplexity.ai/search?q=%s"],
+];
+export const BROWSER_DEFAULTS = { home: "https://www.google.com", search: "google", searchUrl: "", links: [], zoom: 100 };
+export const searchUrl = (b) => b.search === "custom" ? (b.searchUrl || SEARCH_ENGINES[0][2]) : (SEARCH_ENGINES.find(([k]) => k === b.search) ?? SEARCH_ENGINES[0])[2];
+const browserOptions = (w, cfg) => {
+  const b = { ...BROWSER_DEFAULTS, ...(cfg ?? {}) };
+  // Options set on the widget itself (from before they moved to their own card).
+  if (w.home && !cfg?.home) b.home = w.home;
+  if (w.links && !cfg?.links) b.links = w.links;
+  return { ...b, searchUrl: w.search && !cfg?.search ? w.search : searchUrl(b), links: parseLinks(b.links) };
+};
 
 const browser = {
   title: "Web browser",
-  description: "A small browser for looking things up and reading pages on this screen. Type in the bar with your keyboard (address or search). Pages scroll and click by touch; tap ⌨ to type into a page (a search box, a login), tap it again or touch anything else to give the keyboard back to your game. To swipe to another widget page, swipe on the bar.",
-  defaults: { home: "https://duckduckgo.com", search: "https://duckduckgo.com/?q=%s", links: "" },
-  fields: [
-    { key: "home", label: "Home page", type: "text" },
-    { key: "search", label: "Search address (%s = what you type)", type: "text" },
-    { key: "links", label: "Quick links (Name=address, comma-separated)", type: "text" },
-  ],
-  create(host, o, { invoke }) {
+  description: "A small browser for looking things up and reading pages on this screen. Type in the bar with your keyboard (address or search). Pages scroll and click by touch; tap ⌨ to type into a page (a search box, a login), tap it again or touch anything else to give the keyboard back to your game. To swipe to another widget page, swipe on the bar. Home page, search engine, quick links, zoom and sign-ins are in the Web browser card above.",
+  defaults: {},
+  fields: [],
+  create(host, w, { invoke, browser: bcfg }) {
     host.classList.add("w-browser");
-    const links = parseLinks(o.links);
+    const o = browserOptions(w, bcfg);
+    const links = o.links;
     host.innerHTML = `
       <div class="br-bar">
         <button class="br-btn" data-act="back" aria-label="Back">‹</button>
@@ -923,7 +943,7 @@ const browser = {
     };
 
     const go = (text) => {
-      const url = toUrl(text, o.search);
+      const url = toUrl(text, o.searchUrl);
       if (!url) return;
       page = { url, title: "", loading: true };
       showText();
@@ -976,7 +996,7 @@ const browser = {
       if (b.dataset.link) return go(links[+b.dataset.link].url);
       const act = b.dataset.act;
       if (act === "keyboard") return setPageKeyboard(!typingPage);
-      if (act === "home") return go(o.home || "https://duckduckgo.com");
+      if (act === "home") return go(o.home || BROWSER_DEFAULTS.home);
       if (!opened) return;
       invoke("browser_act", { action: act }).catch(() => {});
     });
@@ -993,6 +1013,7 @@ const browser = {
       if ("loading" in p) page.loading = p.loading;
       if (p.title != null) page.title = p.title;
       if (p.loading) page.title = "";
+      if (p.cleared) { page.url = null; try { localStorage.removeItem("br-url"); } catch {} }
       showText();
     }).then((u) => (alive ? unlisten.push(u) : u()));
     listen?.("browser-keyboard", (e) => {
@@ -1028,7 +1049,7 @@ const browser = {
             // Reuse the page that's already open, or reopen the last one.
             const url = st?.url && st.url !== "about:blank" ? null : (page.url || o.home || null);
             if (st?.url && st.url !== "about:blank") { page.url = st.url; page.title = st.title || ""; showText(); }
-            return invoke("browser_show", { url, ...rect });
+            return invoke("browser_show", { url, ...rect, zoom: Number(o.zoom) || 100 });
           }).then(() => (shown = true)).catch((e) => { opened = false; page.title = String(e?.message ?? e); showText(); });
         } else if (!shown || key !== last) {
           shown = true;
