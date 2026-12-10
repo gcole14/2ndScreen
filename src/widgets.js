@@ -646,8 +646,8 @@ const discord = {
       if (!hub.channel && !hub.chat) return waiting("Not in a voice channel", o.chat ? "Join one, or add text channels to this widget in Settings." : "Join one and it shows up here.");
 
       const now = Date.now();
-      const members = [...hub.members.values()].sort((a, b) =>
-        Number(hub.speaking.has(b.user.id)) - Number(hub.speaking.has(a.user.id)) || nameOf(a).localeCompare(nameOf(b)));
+      // A steady order (by name); whoever's talking just lights up.
+      const members = [...hub.members.values()].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
       const people = members.map((vs) => {
         const v = vs.voice_state ?? {};
         const deaf = v.self_deaf || v.deaf, muted = v.self_mute || v.mute || vs.mute;
