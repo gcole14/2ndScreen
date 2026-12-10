@@ -188,3 +188,10 @@
 :root[data-theme="pond"] .t3-meter.low .t3-bar i { background: var(--orange); }
 :root[data-theme="pond"] .t3-meter.low .t3-mhead b { color: var(--orange); }
 :root[data-theme="pond"] .t3-mhead b { font-family: var(--font-display); font-weight: 400; font-size: 18px; }
+
+/* Browser widget */
+:root[data-theme="pond"] .br-btn { border-radius: 50%; }
+:root[data-theme="pond"] .br-url { font-family: var(--font); }
+:root[data-theme="pond"] .br-link { color: var(--text); }
+:root[data-theme="pond"] .br-view { border-radius: 22px; border: 0; }
+:root[data-theme="pond"] .br-ph-title { font-family: var(--font-display); font-size: 24px; }

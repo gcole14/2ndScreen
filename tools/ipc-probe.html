@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>probe…</title>
+<body style="font:20px system-ui;background:#fff;color:#111;padding:20px">
+<h1>IPC probe</h1><p id="r">running…</p>
+<script>
+  // A web page in the browser widget must NOT be able to call 2ndScreen commands.
+  (async () => {
+    let out;
+    try {
+      const i = window.__TAURI_INTERNALS__;
+      if (!i) out = "no Tauri internals: blocked";
+      else { await i.invoke("deck_log", { msg: "IPC-PROBE reached the app" }); out = "REACHED THE APP (bad)"; }
+    } catch (e) { out = "denied: " + String(e).slice(0, 80); }
+    document.getElementById("r").textContent = out;
+    document.title = "probe: " + out;
+  })();
+</script>

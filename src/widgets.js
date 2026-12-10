@@ -861,4 +861,210 @@ const t3 = {
   },
 };
 
-export const WIDGETS = { now, forecast, discord, league, t3, clock, weather };
+// ------------------------------------------------------------------ browser
+// The page itself is a separate no-focus window (browser.rs) that the deck
+// keeps placed over .br-view. It's hidden whenever .br-view isn't fully on
+// screen and still (mid-swipe, another page, buttons view, a banner on top).
+const looksLikeUrl = (t) => /^[a-z][a-z0-9+.-]*:\/\//i.test(t) || (/^[^\s]+\.[a-z]{2,}(\/\S*)?$/i.test(t) && !/\s/.test(t)) || /^localhost(:\d+)?(\/|$)/i.test(t);
+const toUrl = (t, search) => {
+  t = t.trim();
+  if (!t) return null;
+  if (looksLikeUrl(t)) return /^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : `https://${t}`;
+  return String(search || "https://duckduckgo.com/?q=%s").replace("%s", encodeURIComponent(t));
+};
+const shortUrl = (u) => {
+  try { const x = new URL(u); return x.hostname.replace(/^www\./, "") + (x.pathname.length > 1 ? x.pathname : ""); }
+  catch { return u || ""; }
+};
+const parseLinks = (s) => String(s ?? "").split(/[\n,]+/).map((p) => p.trim()).filter(Boolean).map((p) => {
+  const i = p.indexOf("=");
+  const [name, url] = i > 0 ? [p.slice(0, i).trim(), p.slice(i + 1).trim()] : [shortUrl(toUrl(p)), p];
+  return { name, url };
+});
+
+const browser = {
+  title: "Web browser",
+  description: "A small browser for looking things up and reading pages on this screen. Type in the bar with your keyboard (address or search). Pages scroll and click by touch; tap ⌨ to type into a page (a search box, a login), tap it again or touch anything else to give the keyboard back to your game. To swipe to another widget page, swipe on the bar.",
+  defaults: { home: "https://duckduckgo.com", search: "https://duckduckgo.com/?q=%s", links: "" },
+  fields: [
+    { key: "home", label: "Home page", type: "text" },
+    { key: "search", label: "Search address (%s = what you type)", type: "text" },
+    { key: "links", label: "Quick links (Name=address, comma-separated)", type: "text" },
+  ],
+  create(host, o, { invoke }) {
+    host.classList.add("w-browser");
+    const links = parseLinks(o.links);
+    host.innerHTML = `
+      <div class="br-bar">
+        <button class="br-btn" data-act="back" aria-label="Back">‹</button>
+        <button class="br-btn" data-act="forward" aria-label="Forward">›</button>
+        <button class="br-btn br-reload" data-act="reload" aria-label="Reload">↻</button>
+        <form class="br-form"><input class="br-url" type="text" autocomplete="off" spellcheck="false" enterkeyhint="go" placeholder="Search or type an address"></form>
+        <button class="br-btn br-kbd" data-act="keyboard" aria-label="Type into the page">⌨</button>
+        <button class="br-btn" data-act="home" aria-label="Home">⌂</button>
+      </div>
+      ${links.length ? `<div class="br-links">${links.map((l, i) => `<button class="br-link" data-link="${i}">${esc(l.name)}</button>`).join("")}</div>` : ""}
+      <div class="br-view"><div class="br-ph"><div class="br-ph-icon">🌐</div><div class="br-ph-title"></div><div class="br-ph-url"></div></div></div>`;
+    const $ = (sel) => host.querySelector(sel);
+    const input = $(".br-url"), view = $(".br-view"), kbd = $(".br-kbd"), reloadBtn = $(".br-reload");
+    let page = { url: null, title: "", loading: false };
+    try { page.url = localStorage.getItem("br-url") || null; } catch {}
+    let opened = false, shown = false, last = "", stableKey = "", stableFor = 0, editing = false, typingPage = false, alive = true;
+    const unlisten = [];
+    const listen = window.__TAURI__?.event?.listen;
+
+    const showText = () => {
+      if (!editing) input.value = page.url ? (page.title && page.title !== page.url ? `${page.title} · ${shortUrl(page.url)}` : shortUrl(page.url)) : "";
+      $(".br-ph-title").textContent = page.title || (page.url ? "" : "Search or type an address");
+      $(".br-ph-url").textContent = page.url ? shortUrl(page.url) : "";
+      reloadBtn.textContent = page.loading ? "✕" : "↻";
+      reloadBtn.dataset.act = page.loading ? "stop" : "reload";
+      host.classList.toggle("loading", page.loading);
+    };
+
+    const go = (text) => {
+      const url = toUrl(text, o.search);
+      if (!url) return;
+      page = { url, title: "", loading: true };
+      showText();
+      // Not on screen yet: the page opens once the view is showing (sync).
+      if (!opened) { try { localStorage.setItem("br-url", url); } catch {} return; }
+      invoke("browser_go", { url })
+        .catch((e) => { page.loading = false; page.title = String(e?.message ?? e); showText(); });
+    };
+
+    // ---- typing in the address bar (same focus handoff as the Discord box)
+    const stopEditing = () => {
+      if (!editing) return;
+      editing = false;
+      host.classList.remove("editing");
+      if (document.activeElement === input) input.blur();
+      invoke("deck_focus", { on: false }).catch(() => {});
+      showText();
+    };
+    input.addEventListener("pointerdown", async (e) => {
+      e.stopPropagation();
+      if (typingPage) setPageKeyboard(false);
+      if (!editing) {
+        editing = true;
+        host.classList.add("editing");
+        input.value = page.url ?? "";
+        await invoke("deck_focus", { on: true }).catch(() => false);
+      }
+      input.focus();
+      input.select();
+    });
+    input.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); stopEditing(); } });
+    input.addEventListener("blur", () => setTimeout(() => {
+      if (editing && !(document.hasFocus() && document.activeElement === input)) stopEditing();
+    }, 200));
+    $(".br-form").addEventListener("submit", (e) => { e.preventDefault(); const t = input.value; stopEditing(); go(t); });
+
+    // ---- typing into the page
+    const setPageKeyboard = async (on) => {
+      if (on === typingPage) return;
+      typingPage = on;
+      kbd.classList.toggle("on", on);
+      const ok = await invoke("browser_keyboard", { on }).catch(() => false);
+      if (on && !ok) { typingPage = false; kbd.classList.remove("on"); }
+    };
+
+    host.addEventListener("pointerdown", (e) => {
+      const b = e.target.closest("[data-act], [data-link]");
+      if (!b) return;
+      e.preventDefault();
+      if (b.dataset.link) return go(links[+b.dataset.link].url);
+      const act = b.dataset.act;
+      if (act === "keyboard") return setPageKeyboard(!typingPage);
+      if (act === "home") return go(o.home || "https://duckduckgo.com");
+      if (!opened) return;
+      invoke("browser_act", { action: act }).catch(() => {});
+    });
+    // Touching anything else on the deck ends either kind of typing.
+    const outside = (e) => {
+      if (editing && e.target !== input) stopEditing();
+      if (typingPage && !kbd.contains(e.target)) setPageKeyboard(false);
+    };
+    document.addEventListener("pointerdown", outside, true);
+
+    listen?.("browser-page", (e) => {
+      const p = e.payload ?? {};
+      if (p.url) { page.url = p.url; try { localStorage.setItem("br-url", p.url); } catch {} }
+      if ("loading" in p) page.loading = p.loading;
+      if (p.title != null) page.title = p.title;
+      if (p.loading) page.title = "";
+      showText();
+    }).then((u) => (alive ? unlisten.push(u) : u()));
+    listen?.("browser-keyboard", (e) => {
+      typingPage = !!e.payload?.on;
+      kbd.classList.toggle("on", typingPage);
+    }).then((u) => (alive ? unlisten.push(u) : u()));
+
+    // ---- keep the page window over .br-view, or hidden
+    const fullyVisible = (r) => {
+      if (document.visibilityState !== "visible" || r.width < 40 || r.height < 40) return false;
+      const clip = host.closest("#wpages")?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+      if (r.left < clip.left - 1 || r.right > clip.right + 1 || r.top < clip.top - 1 || r.bottom > clip.bottom + 1) return false;
+      // Something drawn over it (a banner, a menu)?
+      for (const [fx, fy] of [[0.5, 0.5], [0.08, 0.08], [0.92, 0.08], [0.08, 0.92], [0.92, 0.92]]) {
+        const el = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy);
+        if (!el || !view.contains(el)) return false;
+      }
+      return true;
+    };
+    const sync = () => {
+      if (!alive) return;
+      const r = view.getBoundingClientRect();
+      const key = `${r.left},${r.top},${r.width},${r.height}`;
+      // Wait for it to settle (e.g. mid-swipe) before showing.
+      stableFor = key === stableKey ? stableFor + 1 : 0;
+      stableKey = key;
+      const want = fullyVisible(r) && stableFor >= 1;
+      if (want) {
+        const rect = { x: r.left, y: r.top, w: r.width, h: r.height, r: parseFloat(getComputedStyle(view).borderTopLeftRadius) || 0 };
+        if (!opened) {
+          opened = true;
+          invoke("browser_state").then((st) => {
+            // Reuse the page that's already open, or reopen the last one.
+            const url = st?.url && st.url !== "about:blank" ? null : (page.url || o.home || null);
+            if (st?.url && st.url !== "about:blank") { page.url = st.url; page.title = st.title || ""; showText(); }
+            return invoke("browser_show", { url, ...rect });
+          }).then(() => (shown = true)).catch((e) => { opened = false; page.title = String(e?.message ?? e); showText(); });
+        } else if (!shown || key !== last) {
+          shown = true;
+          invoke("browser_place", rect).catch(() => {});
+        }
+        last = key;
+      } else if (shown) {
+        shown = false;
+        last = "";
+        if (typingPage) setPageKeyboard(false);
+        invoke("browser_hide").catch(() => {});
+      }
+    };
+    // Every couple of seconds re-send the rect anyway, in case the deck window
+    // itself moved (the native side ignores it when nothing changed).
+    let ticks = 0;
+    const timer = setInterval(() => { if (++ticks % 13 === 0) last = ""; sync(); }, 150);
+    const onResize = () => { last = ""; sync(); };
+    addEventListener("resize", onResize);
+    document.addEventListener("visibilitychange", sync);
+    showText();
+
+    return {
+      destroy() {
+        alive = false;
+        clearInterval(timer);
+        removeEventListener("resize", onResize);
+        document.removeEventListener("visibilitychange", sync);
+        document.removeEventListener("pointerdown", outside, true);
+        unlisten.forEach((u) => u());
+        stopEditing();
+        if (typingPage) invoke("browser_keyboard", { on: false }).catch(() => {});
+        invoke("browser_hide").catch(() => {});
+      },
+    };
+  },
+};
+
+export const WIDGETS = { now, forecast, discord, league, t3, browser, clock, weather };

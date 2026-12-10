@@ -1,4 +1,5 @@
 mod apps;
+mod browser;
 mod compose;
 mod discord;
 mod fg;
@@ -331,6 +332,56 @@ async fn league_data(state: tauri::State<'_, State>) -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|e| e.to_string())
 }
 
+// ---- Browser widget (see browser.rs). Rects are the page area in the deck's CSS px.
+#[tauri::command]
+async fn browser_show(url: Option<String>, x: f64, y: f64, w: f64, h: f64, r: Option<f64>, app: AppHandle) -> Result<(), String> {
+    let url = url.as_deref().map(browser::parse).transpose()?;
+    let existed = app.get_webview_window("browser").is_some();
+    let page = browser::ensure(&app, url.clone().unwrap_or_else(|| "about:blank".parse().unwrap()))?;
+    if existed {
+        if let Some(u) = url {
+            page.navigate(u).map_err(|e| e.to_string())?;
+        }
+    }
+    browser::place(&app, x, y, w, h, r.unwrap_or(0.0))
+}
+
+#[tauri::command]
+async fn browser_place(x: f64, y: f64, w: f64, h: f64, r: Option<f64>, app: AppHandle) -> Result<(), String> {
+    browser::place(&app, x, y, w, h, r.unwrap_or(0.0))
+}
+
+#[tauri::command]
+async fn browser_hide(app: AppHandle) {
+    browser::hide(&app);
+}
+
+#[tauri::command]
+async fn browser_go(url: String, app: AppHandle) -> Result<(), String> {
+    let u = browser::parse(&url)?;
+    let page = app.get_webview_window("browser").ok_or("the browser isn't open")?;
+    page.navigate(u).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn browser_act(action: String, app: AppHandle) -> Result<(), String> {
+    browser::act(&app, &action)
+}
+
+#[tauri::command]
+async fn browser_keyboard(on: bool, app: AppHandle) -> bool {
+    browser::keyboard(&app, on)
+}
+
+/// The page that's open (if any), for a widget that's just been shown.
+#[tauri::command]
+async fn browser_state(app: AppHandle) -> Value {
+    match app.get_webview_window("browser") {
+        Some(p) => serde_json::json!({ "url": p.url().ok().map(|u| u.to_string()), "title": browser::TITLE.lock().unwrap().clone() }),
+        None => Value::Null,
+    }
+}
+
 /// T3 Code: what each thread is doing, what needs you, and plan limits (see t3.rs).
 #[tauri::command]
 async fn t3_status() -> Result<Value, String> {
@@ -655,7 +706,8 @@ pub fn run() {
             get_config, save_config, open_config, send_keys, type_text, key_down, key_up, launch,
             obs_settings, current_foreground, pid_alive, list_windows, league_data, list_displays,
             open_settings, take_settings_selection, place_window, import_icon, deck_log,
-            discord_configure, discord_status, discord_login, discord_rpc, discord_send, deck_focus, app_info, update_check, update_install, t3_status
+            discord_configure, discord_status, discord_login, discord_rpc, discord_send, deck_focus, app_info, update_check, update_install, t3_status,
+            browser_show, browser_place, browser_hide, browser_go, browser_act, browser_keyboard, browser_state
         ])
         // Custom button images, served to both windows as http://tdicon.localhost/<name>
         .register_uri_scheme_protocol("tdicon", |ctx, request| {

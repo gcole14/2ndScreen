@@ -49,13 +49,14 @@ pub fn take_focus(deck: HWND) -> bool {
     apps::activate(deck)
 }
 
-/// Back to never taking focus. If the deck is still in front, the window
-/// that was in front before (your game) gets focus back.
+/// Back to never taking focus. If one of our windows (the deck, or the
+/// browser widget's page) is still in front, the window that was in front
+/// before (your game) gets focus back.
 pub fn give_back(deck: HWND) {
     win::set_activatable(deck, false);
     let prev = prev_window();
     *PREV.lock().unwrap() = None;
-    if unsafe { GetForegroundWindow() } == deck {
+    if apps::window_pid(unsafe { GetForegroundWindow() }) == std::process::id() {
         if let Some(p) = prev {
             apps::activate(p);
         }
