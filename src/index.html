@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+  <title>TouchDeck</title>
+  <!-- Apply the last-used theme before first paint, so a slow start never shows the default look. -->
+  <script>try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="themes/pond.css" />
+</head>
+<body>
+  <div id="app">
+    <aside id="widgets">
+      <div class="wbar"><span id="profileIcon"></span><span id="profileName"></span>
+        <!-- only shown when buttons are hidden (widgets-only layout) -->
+        <span class="wonly">
+          <button id="showButtons" class="iconbtn" title="Show buttons">▦</button>
+          <button id="gear2" class="iconbtn" title="Settings">⚙️</button>
+        </span>
+      </div>
+      <div id="wtop" class="widget"></div>
+      <!-- swipe left/right through these -->
+      <div id="wpages"><div id="wtrack"></div><nav id="wdots" aria-label="Widget pages"></nav></div>
+    </aside>
+    <section id="deck">
+      <header>
+        <nav id="tabs" aria-label="Pages"></nav>
+        <div id="status">
+          <span id="obs" class="pill" hidden>OBS</span>
+          <time id="clock"></time>
+          <button id="hideButtons" class="iconbtn" title="Back to widgets">✕</button>
+          <button id="arrange" class="iconbtn" title="Arrange buttons">✥</button>
+          <button id="gear" class="iconbtn" title="Settings">⚙️</button>
+        </div>
+      </header>
+      <main id="grid"></main>
+    </section>
+  </div>
+  <div id="toast" role="status"></div>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

@@ -1,0 +1,611 @@
+// Widgets for the deck's widget area. Each type has:
+//   title, description, defaults (options), fields (for the settings editor)
+//   create(host, options, ctx) -> { destroy() }
+// ctx = { invoke }
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const mmss = (sec) => {
+  sec = Math.max(0, Math.floor(sec));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+};
+const kfmt = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(Math.round(n)));
+
+// ------------------------------------------------------------------ clock
+const clock = {
+  title: "Clock",
+  description: "Big clock and date.",
+  defaults: { seconds: false, hour12: true },
+  fields: [
+    { key: "seconds", label: "Show seconds", type: "bool" },
+    { key: "hour12", label: "12-hour time", type: "bool" },
+  ],
+  create(host, o) {
+    host.classList.add("w-clock");
+    host.innerHTML = `<div class="c-time"></div><div class="c-date"></div>`;
+    const [t, d] = host.children;
+    const tick = () => {
+      const now = new Date();
+      t.textContent = now.toLocaleTimeString([], {
+        hour: "numeric", minute: "2-digit", second: o.seconds ? "2-digit" : undefined, hour12: o.hour12,
+      });
+      d.textContent = now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return { destroy: () => clearInterval(id) };
+  },
+};
+
+// ------------------------------------------------------------------ weather
+// Open-Meteo: free, no API key. Conditions use WMO weather codes.
+const WMO = {
+  0: ["Clear", "☀️", "🌙"], 1: ["Mostly clear", "🌤️", "🌙"], 2: ["Partly cloudy", "⛅", "☁️"], 3: ["Cloudy", "☁️", "☁️"],
+  45: ["Fog", "🌫️"], 48: ["Freezing fog", "🌫️"],
+  51: ["Light drizzle", "🌦️", "🌧️"], 53: ["Drizzle", "🌦️", "🌧️"], 55: ["Heavy drizzle", "🌧️"],
+  56: ["Freezing drizzle", "🌧️"], 57: ["Freezing drizzle", "🌧️"],
+  61: ["Light rain", "🌦️", "🌧️"], 63: ["Rain", "🌧️"], 65: ["Heavy rain", "🌧️"],
+  66: ["Freezing rain", "🌧️"], 67: ["Freezing rain", "🌧️"],
+  71: ["Light snow", "🌨️"], 73: ["Snow", "🌨️"], 75: ["Heavy snow", "❄️"], 77: ["Snow grains", "🌨️"],
+  80: ["Showers", "🌦️", "🌧️"], 81: ["Showers", "🌧️"], 82: ["Heavy showers", "⛈️"],
+  85: ["Snow showers", "🌨️"], 86: ["Heavy snow showers", "❄️"],
+  95: ["Thunderstorm", "⛈️"], 96: ["Thunderstorm, hail", "⛈️"], 99: ["Thunderstorm, hail", "⛈️"],
+};
+const wmo = (code, day = 1) => {
+  const [text, icon, night] = WMO[code] ?? ["—", "🌡️"];
+  return { text, icon: day ? icon : (night ?? icon) };
+};
+const compass = (deg) => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(deg / 45) % 8];
+const hourLabel = (iso) => new Date(iso).toLocaleTimeString([], { hour: "numeric" }).replace(/\s/g, "").toLowerCase();
+const timeLabel = (iso) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s/g, "").toLowerCase();
+
+// One fetch per location, shared by every weather widget on screen.
+const wxFeeds = new Map();
+const LOCATION_FIELDS = [
+  { key: "fahrenheit", label: "Fahrenheit and mph", type: "bool" },
+  { key: "place", label: "Place name", type: "text" },
+  { key: "latitude", label: "Latitude", type: "number" },
+  { key: "longitude", label: "Longitude", type: "number" },
+];
+export const WEATHER_DEFAULTS = { place: "American Fork, UT", latitude: 40.3769, longitude: -111.7958, fahrenheit: true };
+export { LOCATION_FIELDS };
+
+function weatherFeed(o, onData) {
+  const key = [o.latitude, o.longitude, !!o.fahrenheit].join();
+  let f = wxFeeds.get(key);
+  if (!f) {
+    const url = "https://api.open-meteo.com/v1/forecast?" + new URLSearchParams({
+      latitude: o.latitude, longitude: o.longitude, timezone: "auto", forecast_days: 8,
+      current: "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m,wind_gusts_10m,wind_direction_10m",
+      hourly: "temperature_2m,weather_code,precipitation_probability,is_day",
+      daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset",
+      temperature_unit: o.fahrenheit ? "fahrenheit" : "celsius",
+      wind_speed_unit: o.fahrenheit ? "mph" : "kmh",
+    });
+    f = { subs: new Set(), data: null, failed: false, timer: null };
+    f.load = async () => {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        f.data = await res.json();
+        f.failed = false;
+        f.timer = setTimeout(f.load, 10 * 60_000);
+      } catch {
+        f.failed = true;
+        f.timer = setTimeout(f.load, 60_000);
+      }
+      for (const cb of f.subs) cb(f.data, f.failed);
+    };
+    wxFeeds.set(key, f);
+    f.load();
+  }
+  f.subs.add(onData);
+  if (f.data || f.failed) onData(f.data, f.failed);
+  return () => {
+    f.subs.delete(onData);
+    if (!f.subs.size) { clearTimeout(f.timer); wxFeeds.delete(key); }
+  };
+}
+
+/** Index of the first hourly slot after the current hour. */
+const nextHour = (d) => {
+  const hourNow = d.current.time.slice(0, 13);
+  return Math.max(0, d.hourly.time.findIndex((t) => t.slice(0, 13) > hourNow));
+};
+const sunLine = (d) => d.current.is_day
+  ? `🌇 Sunset ${timeLabel(d.daily.sunset[0])}`
+  : `🌅 Sunrise ${timeLabel(d.current.time < d.daily.sunrise[0] ? d.daily.sunrise[0] : d.daily.sunrise[1])}`;
+const windLine = (c, o) =>
+  `💨 ${Math.round(c.wind_speed_10m)} ${o.fahrenheit ? "mph" : "km/h"} ${compass(c.wind_direction_10m)}${c.wind_gusts_10m > c.wind_speed_10m + 5 ? `, gusts ${Math.round(c.wind_gusts_10m)}` : ""}`;
+
+const weather = {
+  title: "Weather",
+  description: "Current conditions, today's high/low and the next few hours, from Open-Meteo (free, no account). Refreshes every 10 minutes.",
+  usesLocation: true,
+  defaults: { ...WEATHER_DEFAULTS, hours: 6 },
+  fields: [{ key: "hours", label: "Hours ahead", type: "number" }],
+  create(host, o) {
+    host.classList.add("w-weather");
+    host.innerHTML = `<div class="wx-wait">Loading weather…</div>`;
+    const deg = "°";
+    const r = Math.round;
+    const draw = (d, failed) => {
+      if (!d) { if (failed) host.innerHTML = `<div class="wx-wait">Weather unavailable. Retrying…</div>`; return; }
+      const c = d.current, day = d.daily;
+      const now = wmo(c.weather_code, c.is_day);
+      const start = nextHour(d);
+      const hours = [];
+      for (let i = start; i < start + Math.max(0, Math.min(12, o.hours)) && i < d.hourly.time.length; i++) {
+        const w = wmo(d.hourly.weather_code[i], d.hourly.is_day[i]);
+        const p = d.hourly.precipitation_probability[i];
+        hours.push(`<div class="wx-h"><span class="wx-ht">${hourLabel(d.hourly.time[i])}</span><span class="wx-hi">${w.icon}</span>` +
+          `<span class="wx-htemp">${r(d.hourly.temperature_2m[i])}${deg}</span><span class="wx-hp">${p >= 10 ? `💧${p}%` : "&nbsp;"}</span></div>`);
+      }
+      host.innerHTML = `
+        <div class="wx-now">
+          <div class="wx-icon">${now.icon}</div>
+          <div class="wx-temp">${r(c.temperature_2m)}${deg}</div>
+          <div class="wx-meta">
+            <div class="wx-cond">${esc(now.text)}</div>
+            <div class="wx-place">${esc(o.place)}</div>
+            <div class="wx-hl">H ${r(day.temperature_2m_max[0])}${deg} · L ${r(day.temperature_2m_min[0])}${deg} · Feels ${r(c.apparent_temperature)}${deg}</div>
+          </div>
+        </div>
+        <div class="wx-stats">
+          <span>${windLine(c, o)}</span>
+          <span>💧 ${c.relative_humidity_2m}% humidity</span>
+          <span>☔ ${day.precipitation_probability_max[0] ?? 0}% today</span>
+          <span>${sunLine(d)}</span>
+        </div>
+        ${hours.length ? `<div class="wx-hours">${hours.join("")}</div>` : ""}`;
+    };
+    const stop = weatherFeed(o, draw);
+    return { destroy: stop };
+  },
+};
+
+// ------------------------------------------------------------------ time, date & weather
+// The pinned top widget: a big clock and date with the current conditions under it.
+const now = {
+  title: "Time, date & weather",
+  description: "Big clock and date with the current weather underneath. Uses the weather location above.",
+  usesLocation: true,
+  defaults: { ...WEATHER_DEFAULTS, seconds: false, hour12: true, details: true },
+  fields: [
+    { key: "seconds", label: "Show seconds", type: "bool" },
+    { key: "hour12", label: "12-hour time", type: "bool" },
+    { key: "details", label: "Wind, humidity, rain and sunrise/sunset", type: "bool" },
+  ],
+  create(host, o) {
+    host.classList.add("w-now");
+    host.innerHTML = `
+      <div class="nw-clock"><div class="nw-time"></div><div class="nw-date"></div></div>
+      <div class="nw-wx"><div class="wx-wait">Loading weather…</div></div>`;
+    const [clockEl, wxEl] = host.children;
+    const [t, dEl] = clockEl.children;
+    const tick = () => {
+      const n = new Date();
+      t.textContent = n.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: o.seconds ? "2-digit" : undefined, hour12: o.hour12 });
+      dEl.textContent = n.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    const r = Math.round;
+    const draw = (d, failed) => {
+      if (!d) { if (failed) wxEl.innerHTML = `<div class="wx-wait">Weather unavailable. Retrying…</div>`; return; }
+      const c = d.current, day = d.daily;
+      const w = wmo(c.weather_code, c.is_day);
+      wxEl.innerHTML = `
+        <div class="nw-row">
+          <div class="nw-icon">${w.icon}</div>
+          <div class="nw-temp">${r(c.temperature_2m)}°</div>
+          <div class="nw-meta">
+            <div class="nw-cond">${esc(w.text)}</div>
+            <div class="nw-sub">H ${r(day.temperature_2m_max[0])}° · L ${r(day.temperature_2m_min[0])}° · Feels ${r(c.apparent_temperature)}°</div>
+            <div class="nw-sub">${esc(o.place)}</div>
+          </div>
+        </div>
+        ${o.details ? `<div class="nw-stats">
+          <span>${windLine(c, o)}</span><span>💧 ${c.relative_humidity_2m}%</span>
+          <span>☔ ${day.precipitation_probability_max[0] ?? 0}% today</span><span>${sunLine(d)}</span></div>` : ""}`;
+    };
+    const stop = weatherFeed(o, draw);
+    return { destroy() { clearInterval(id); stop(); } };
+  },
+};
+
+// ------------------------------------------------------------------ forecast
+const forecast = {
+  title: "Forecast",
+  description: "The next hours and the next 7 days. Uses the weather location above.",
+  usesLocation: true,
+  defaults: { ...WEATHER_DEFAULTS, hours: 8, days: 7 },
+  fields: [
+    { key: "hours", label: "Hours ahead", type: "number" },
+    { key: "days", label: "Days", type: "number" },
+  ],
+  create(host, o) {
+    host.classList.add("w-forecast");
+    host.innerHTML = `<div class="wx-wait">Loading forecast…</div>`;
+    const r = Math.round;
+    const draw = (d, failed) => {
+      if (!d) { if (failed) host.innerHTML = `<div class="wx-wait">Forecast unavailable. Retrying…</div>`; return; }
+      const start = nextHour(d);
+      const hours = [];
+      for (let i = start; i < start + Math.max(0, Math.min(12, o.hours)) && i < d.hourly.time.length; i++) {
+        const w = wmo(d.hourly.weather_code[i], d.hourly.is_day[i]);
+        const p = d.hourly.precipitation_probability[i];
+        hours.push(`<div class="fc-h"><span class="fc-ht">${hourLabel(d.hourly.time[i])}</span><span class="fc-hic">${w.icon}</span>` +
+          `<span class="fc-htemp">${r(d.hourly.temperature_2m[i])}°</span><span class="fc-hp">${p >= 10 ? `${p}%` : "&nbsp;"}</span></div>`);
+      }
+      const day = d.daily;
+      const n = Math.max(1, Math.min(day.time.length, o.days));
+      const lo = Math.min(...day.temperature_2m_min.slice(0, n)), hi = Math.max(...day.temperature_2m_max.slice(0, n));
+      const span = Math.max(1, hi - lo);
+      const days = [];
+      for (let i = 0; i < n; i++) {
+        const w = wmo(day.weather_code[i], 1);
+        const name = i === 0 ? "Today" : new Date(`${day.time[i]}T12:00`).toLocaleDateString([], { weekday: "short" });
+        const p = day.precipitation_probability_max[i] ?? 0;
+        const a = (day.temperature_2m_min[i] - lo) / span * 100, b = (day.temperature_2m_max[i] - lo) / span * 100;
+        days.push(`<div class="fc-d">
+          <span class="fc-dn">${name}</span><span class="fc-di">${w.icon}</span>
+          <span class="fc-dp">${p >= 10 ? `${p}%` : ""}</span>
+          <span class="fc-lo">${r(day.temperature_2m_min[i])}°</span>
+          <span class="fc-bar"><i style="left:${a}%;right:${100 - b}%"></i></span>
+          <span class="fc-hi">${r(day.temperature_2m_max[i])}°</span></div>`);
+      }
+      host.innerHTML = `
+        <div class="fc-title"><span>Forecast</span><small>${esc(o.place)}</small></div>
+        ${hours.length ? `<div class="fc-hours">${hours.join("")}</div>` : ""}
+        <div class="fc-days">${days.join("")}</div>`;
+    };
+    const stop = weatherFeed(o, draw);
+    return { destroy: stop };
+  },
+};
+
+// ------------------------------------------------------------------ League
+// Data Dragon (Riot's public static-data CDN) for champion/item art and prices.
+let ddPromise = null;
+function ddragon() {
+  ddPromise ??= (async () => {
+    const versions = await (await fetch("https://ddragon.leagueoflegends.com/api/versions.json")).json();
+    const v = versions[0];
+    const items = await (await fetch(`https://ddragon.leagueoflegends.com/cdn/${v}/data/en_US/item.json`)).json();
+    const champs = await (await fetch(`https://ddragon.leagueoflegends.com/cdn/${v}/data/en_US/champion.json`)).json();
+    const champByName = {};
+    for (const c of Object.values(champs.data)) {
+      champByName[c.name.toLowerCase()] = c.id;
+      champByName[c.id.toLowerCase()] = c.id;
+    }
+    return { v, items: items.data, champByName };
+  })().catch(() => null);
+  return ddPromise;
+}
+
+const DRAGON_COLORS = {
+  Fire: "#ff6b3d", Earth: "#c08a4a", Water: "#3ec7d8", Air: "#c9d6e3",
+  Hextech: "#4fb6ff", Chemtech: "#9be15d", Elder: "#e9d38a",
+};
+
+const league = {
+  title: "League of Legends: live match",
+  description: "Game clock, your stats, objective timers and both teams' scoreboard. Uses League's local live-game data, available once a match has loaded.",
+  defaults: {
+    objectives: true, scoreboard: true, items: true,
+    dragonRespawn: 300, elderRespawn: 360, baronRespawn: 360, inhibRespawn: 300,
+  },
+  fields: [
+    { key: "objectives", label: "Objective timers", type: "bool" },
+    { key: "scoreboard", label: "Scoreboard", type: "bool" },
+    { key: "items", label: "Items on scoreboard", type: "bool" },
+    { key: "dragonRespawn", label: "Dragon respawn (s)", type: "number" },
+    { key: "elderRespawn", label: "Elder respawn (s)", type: "number" },
+    { key: "baronRespawn", label: "Baron respawn (s)", type: "number" },
+    { key: "inhibRespawn", label: "Inhibitor respawn (s)", type: "number" },
+  ],
+
+  create(host, o, { invoke }) {
+    host.classList.add("w-league");
+    let data = null, fetchedAt = 0, dd = null, pollTimer, alive = true;
+    ddragon().then((d) => { dd = d; if (data) render(); });
+
+    const gameNow = () => (data ? data.gameData.gameTime + (performance.now() - fetchedAt) / 1000 : 0);
+
+    const champId = (p) => {
+      const raw = (p.rawChampionName || "").replace("game_character_displayname_", "");
+      return dd?.champByName[(p.championName || "").toLowerCase()] ?? dd?.champByName[raw.toLowerCase()] ?? raw;
+    };
+    const champImg = (p, cls = "") =>
+      dd ? `<img class="${cls}" src="https://ddragon.leagueoflegends.com/cdn/${dd.v}/img/champion/${esc(champId(p))}.png" onerror="this.style.visibility='hidden'">`
+         : `<span class="${cls} noimg">${esc((p.championName || "?")[0])}</span>`;
+    const itemGold = (it) => (dd?.items[it.itemID]?.gold?.total ?? it.price ?? 0) * Math.max(1, it.count || 1);
+    const playerGold = (p) => (p.items || []).reduce((s, it) => s + itemGold(it), 0);
+
+    function waiting(msg) {
+      host.innerHTML = `<div class="lg-wait"><div class="lg-wait-icon">⚔️</div>
+        <div class="lg-wait-title">Waiting for a League match…</div>
+        <div class="lg-wait-sub">${esc(msg)}</div></div>`;
+    }
+
+    function render() {
+      const g = data.gameData;
+      const players = data.allPlayers || [];
+      const ap = data.activePlayer || {};
+      const isMe = (p) => (ap.riotId && p.riotId === ap.riotId) || (ap.summonerName && p.summonerName === ap.summonerName);
+      const me = players.find(isMe) || players[0];
+      const myTeam = me?.team ?? "ORDER";
+      const allies = players.filter((p) => p.team === myTeam);
+      const enemies = players.filter((p) => p.team !== myTeam);
+
+      // names -> team (event KillerName may be riot id, game name or summoner name)
+      const teamByName = new Map();
+      for (const p of players) for (const k of [p.riotId, p.riotIdGameName, p.summonerName]) if (k) teamByName.set(k, p.team);
+      const teamOf = (n) => teamByName.get(n) ?? teamByName.get(String(n ?? "").split("#")[0]) ?? null;
+
+      const dragons = { ORDER: [], CHAOS: [] };
+      const grubs = { ORDER: 0, CHAOS: 0 }, heralds = { ORDER: 0, CHAOS: 0 }, barons = { ORDER: 0, CHAOS: 0 };
+      let lastDragon = null, lastBaron = null;
+      const inhibs = new Map();
+      for (const e of data.events?.Events ?? []) {
+        const t = teamOf(e.KillerName);
+        switch (e.EventName) {
+          case "DragonKill": if (t) dragons[t].push(e.DragonType); lastDragon = e; break;
+          case "BaronKill": if (t) barons[t]++; lastBaron = e; break;
+          case "HeraldKill": if (t) heralds[t]++; break;
+          case "HordeKill": if (t) grubs[t]++; break;
+          case "InhibKilled": inhibs.set(e.InhibKilled, e.EventTime); break;
+          case "InhibRespawned": inhibs.delete(e.InhibRespawned); break;
+        }
+      }
+      const teamKills = (ps) => ps.reduce((s, p) => s + (p.scores?.kills || 0), 0);
+      const allyKills = teamKills(allies), enemyKills = teamKills(enemies);
+      const allyGold = allies.reduce((s, p) => s + playerGold(p), 0);
+      const enemyGold = enemies.reduce((s, p) => s + playerGold(p), 0);
+
+      // --- header + you
+      const sc = me?.scores || {};
+      const minutes = Math.max(g.gameTime / 60, 1);
+      const kp = allyKills ? Math.round(((sc.kills || 0) + (sc.assists || 0)) * 100 / allyKills) : 0;
+      let html = `
+        <div class="lg-top">
+          <div class="lg-clock" data-clock>${mmss(g.gameTime)}</div>
+          <div class="lg-score"><span class="ally">${allyKills}</span><span class="vs">vs</span><span class="enemy">${enemyKills}</span></div>
+          <div class="lg-mode">${esc(({ 11: "Summoner's Rift", 12: "Howling Abyss" })[g.mapNumber] ?? g.gameMode)}${g.gameMode && g.gameMode !== "CLASSIC" && g.mapNumber === 11 ? ` · ${esc(g.gameMode)}` : ""}</div>
+        </div>
+        <div class="lg-me">
+          ${me ? champImg(me, "lg-me-img") : ""}
+          <div class="lg-me-main">
+            <div class="lg-me-name">${esc(me?.championName)} <span class="lvl">Lv ${ap.level ?? me?.level ?? ""}</span></div>
+            <div class="lg-me-kda">${sc.kills ?? 0} / <span class="d">${sc.deaths ?? 0}</span> / ${sc.assists ?? 0}</div>
+          </div>
+          <div class="lg-me-stats">
+            <div><b>${sc.creepScore ?? 0}</b><span>CS · ${((sc.creepScore || 0) / minutes).toFixed(1)}/m</span></div>
+            <div><b class="gold">${Math.floor(ap.currentGold ?? 0)}</b><span>gold</span></div>
+            <div><b>${kp}%</b><span>kill part.</span></div>
+            <div><b>${Math.round(sc.wardScore ?? 0)}</b><span>vision</span></div>
+          </div>
+        </div>`;
+
+      // --- objectives (Summoner's Rift only: map 11)
+      if (o.objectives && (g.mapNumber == null || g.mapNumber === 11)) {
+        const soul = dragons.ORDER.length >= 4 || dragons.CHAOS.length >= 4;
+        let dragonAt = null, dragonLabel = "Dragon";
+        if (lastDragon) {
+          const elderNext = soul || lastDragon.DragonType === "Elder";
+          dragonLabel = elderNext ? "Elder" : "Dragon";
+          dragonAt = lastDragon.EventTime + (elderNext ? o.elderRespawn : o.dragonRespawn);
+        }
+        const timer = (label, at, icon) => `
+          <div class="lg-obj">
+            <div class="lg-obj-icon">${icon}</div>
+            <div><div class="lg-obj-label">${label}</div>
+            <div class="lg-obj-time" ${at != null ? `data-until="${at}"` : ""}>${at != null ? "" : "not taken yet"}</div></div>
+          </div>`;
+        const drakeChips = (t) => dragons[t].map((d) => `<i style="background:${DRAGON_COLORS[d] ?? "#999"}" title="${esc(d)}"></i>`).join("");
+        const downInhibs = [...inhibs.entries()].map(([name, at]) => {
+          const lane = /_L1$/.test(name) ? "Top" : /_C1$/.test(name) ? "Mid" : /_R1$/.test(name) ? "Bot" : "";
+          const ours = (/_T1_/.test(name) ? "ORDER" : "CHAOS") === myTeam;
+          return `<span class="lg-inhib ${ours ? "ally" : "enemy"}">${ours ? "Our" : "Their"} ${lane} inhib <b data-until="${at + o.inhibRespawn}"></b></span>`;
+        }).join("");
+        html += `
+          <div class="lg-objs">
+            ${timer(dragonLabel, dragonAt, "🐉")}
+            ${timer("Baron", lastBaron ? lastBaron.EventTime + o.baronRespawn : null, "🟣")}
+            <div class="lg-teamobj">
+              <div class="row ally"><span>Us</span><span class="chips">${drakeChips(myTeam)}</span>
+                <span class="mini">🪲${grubs[myTeam]} · 👁${heralds[myTeam]} · 🟣${barons[myTeam]}</span></div>
+              <div class="row enemy"><span>Them</span><span class="chips">${drakeChips(myTeam === "ORDER" ? "CHAOS" : "ORDER")}</span>
+                <span class="mini">🪲${grubs[myTeam === "ORDER" ? "CHAOS" : "ORDER"]} · 👁${heralds[myTeam === "ORDER" ? "CHAOS" : "ORDER"]} · 🟣${barons[myTeam === "ORDER" ? "CHAOS" : "ORDER"]}</span></div>
+            </div>
+          </div>
+          ${downInhibs ? `<div class="lg-inhibs">${downInhibs}</div>` : ""}`;
+      }
+
+      // --- scoreboard
+      if (o.scoreboard) {
+        const row = (p) => {
+          const s = p.scores || {};
+          const items = o.items
+            ? `<div class="lg-items">${[...(p.items || [])].sort((a, b) => a.slot - b.slot).map((it) =>
+                dd ? `<img src="https://ddragon.leagueoflegends.com/cdn/${dd.v}/img/item/${it.itemID}.png" title="${esc(it.displayName)}">`
+                   : `<span title="${esc(it.displayName)}"></span>`).join("")}</div>`
+            : "";
+          const dead = p.isDead && p.respawnTimer > 0;
+          return `<div class="lg-row ${isMe(p) ? "me" : ""} ${dead ? "dead" : ""}">
+            <div class="lg-port">${champImg(p)}<span class="lv">${p.level}</span>
+              ${dead ? `<span class="respawn" data-until="${g.gameTime + p.respawnTimer}" data-short></span>` : ""}</div>
+            <div class="lg-who"><div>${esc(p.championName)}</div><small>${esc(p.riotIdGameName || p.summonerName || "")}</small></div>
+            <div class="lg-kda">${s.kills ?? 0}/${s.deaths ?? 0}/${s.assists ?? 0}</div>
+            <div class="lg-cs">${s.creepScore ?? 0}</div>
+            ${items}
+          </div>`;
+        };
+        const diff = allyGold - enemyGold;
+        html += `
+          <div class="lg-board">
+            <div class="lg-team ally"><span>Your team</span><span class="ig">items ${kfmt(allyGold)}</span></div>
+            ${allies.map(row).join("")}
+            <div class="lg-team enemy"><span>Enemy team</span><span class="ig">items ${kfmt(enemyGold)}
+              <b class="${diff >= 0 ? "up" : "down"}">${diff >= 0 ? "+" : "−"}${kfmt(Math.abs(diff))}</b></span></div>
+            ${enemies.map(row).join("")}
+          </div>`;
+      }
+      host.innerHTML = html;
+      tick();
+    }
+
+    // Smoothly count the clock and timers between polls.
+    function tick() {
+      if (!data) return;
+      const now = gameNow();
+      for (const el of host.querySelectorAll("[data-clock]")) el.textContent = mmss(now);
+      for (const el of host.querySelectorAll("[data-until]")) {
+        const left = +el.dataset.until - now;
+        el.textContent = left > 0 ? mmss(left) : el.hasAttribute("data-short") ? "" : "up";
+        el.classList.toggle("ready", left <= 0);
+      }
+    }
+
+    async function poll() {
+      if (!alive) return;
+      try {
+        const d = await invoke("league_data");
+        if (!d?.gameData) throw new Error("not-in-game");
+        data = d;
+        fetchedAt = performance.now();
+        render();
+        pollTimer = setTimeout(poll, 1000);
+      } catch (e) {
+        data = null;
+        const msg = String(e?.message ?? e);
+        waiting(msg === "not-in-game"
+          ? "Live stats appear here once you've loaded into a game. Lobby and champ select don't count."
+          : msg);
+        pollTimer = setTimeout(poll, 3000);
+      }
+    }
+
+    waiting("Checking…");
+    poll();
+    const tickId = setInterval(tick, 250);
+    return { destroy() { alive = false; clearTimeout(pollTimer); clearInterval(tickId); } };
+  },
+};
+
+// ------------------------------------------------------------------ Discord
+// Your current voice channel: who's in it (lit up while talking, with a glow
+// when they've just joined) and the channel's chat. Data: ./discord.js.
+const cdn = "https://cdn.discordapp.com";
+const avatarUrl = (u) => {
+  if (!u) return `${cdn}/embed/avatars/0.png`;
+  if (u.avatar) return `${cdn}/avatars/${u.id}/${u.avatar}.${u.avatar.startsWith("a_") ? "gif" : "png"}?size=96`;
+  let n = 0;
+  try { n = Number((BigInt(u.id) >> 22n) % 6n); } catch { /* ignore */ }
+  return `${cdn}/embed/avatars/${n}.png`;
+};
+const clockTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+/** Message text with mentions, custom emoji and links tidied up. */
+function messageHtml(m) {
+  const users = new Map((m.mentions ?? []).map((u) => [u.id, u.global_name || u.username]));
+  return String(m.content ?? "").split(/(<a?:\w+:\d+>|<@!?\d+>|<@&\d+>|<#\d+>|https?:\/\/\S+)/).map((part, i) => {
+    if (i % 2 === 0) return esc(part);
+    let x;
+    if ((x = part.match(/^<(a?):(\w+):(\d+)>$/))) return `<img class="dc-emoji" alt=":${esc(x[2])}:" onerror="this.replaceWith(this.alt)" src="${cdn}/emojis/${x[3]}.${x[1] ? "gif" : "png"}?size=48">`;
+    if ((x = part.match(/^<@!?(\d+)>$/))) return `<span class="dc-mention">@${esc(users.get(x[1]) ?? "user")}</span>`;
+    if (/^<@&/.test(part)) return `<span class="dc-mention">@role</span>`;
+    if (/^<#/.test(part)) return `<span class="dc-mention">#channel</span>`;
+    try { const u = new URL(part); return `<span class="dc-link">${esc(u.hostname.replace(/^www\./, "") + (u.pathname.length > 1 ? "/…" : ""))}</span>`; }
+    catch { return esc(part); }
+  }).join("");
+}
+
+const DISCORD_WAIT = {
+  off: ["Discord isn't set up yet", "Add your Discord app in Settings → Widgets & profiles → Discord."],
+  "not-running": ["Discord isn't running", "Open Discord and this connects by itself."],
+  connecting: ["Connecting to Discord…", ""],
+  authorizing: ["Approve TouchDeck in Discord", "Discord is showing an \"Authorize\" window on your main screen."],
+  error: ["Discord refused the connection", ""],
+};
+
+const discord = {
+  title: "Discord: voice channel",
+  description: "Who's in your current voice channel (lit up while they talk, glowing when they've just joined) and the channel's chat, live. Needs the one-time Discord setup above.",
+  defaults: { chat: true, channel: "" },
+  fields: [
+    { key: "chat", label: "Show the chat", type: "bool" },
+    { key: "channel", label: "Text channel ID (blank: the voice channel's own chat)", type: "text" },
+  ],
+  create(host, o, { discord: hub }) {
+    host.classList.add("w-discord");
+    if (!hub) { host.innerHTML = `<div class="dc-wait">Discord isn't available here.</div>`; return { destroy() {} }; }
+    hub.setChatChannel(o.channel);
+    let lastChat = "";
+
+    const waiting = (title, sub, button) => {
+      host.innerHTML = `<div class="dc-wait"><div class="dc-logo">🎧</div><b>${esc(title)}</b>
+        ${sub ? `<span>${esc(sub)}</span>` : ""}${button ? `<button class="dc-connect">${esc(button)}</button>` : ""}</div>`;
+      lastChat = "";
+      host.querySelector(".dc-connect")?.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); hub.login(); });
+    };
+
+    const render = () => {
+      const s = hub.status;
+      if (s.state === "needs-login") return waiting("Connect TouchDeck to Discord", s.error ? `Last try: ${s.error}` : "Tap Connect, then approve it in the Discord window.", "Connect");
+      if (s.state !== "ready") {
+        const [t, sub] = DISCORD_WAIT[s.state] ?? ["Discord", ""];
+        return waiting(t, s.error && s.state !== "connecting" ? s.error : sub);
+      }
+      if (!hub.channel && !hub.chat) return waiting("Not in a voice channel", "Join one and it shows up here.");
+
+      const now = Date.now();
+      const members = [...hub.members.values()].sort((a, b) =>
+        Number(hub.speaking.has(b.user.id)) - Number(hub.speaking.has(a.user.id)) || nameOf(a).localeCompare(nameOf(b)));
+      const people = members.map((vs) => {
+        const v = vs.voice_state ?? {};
+        const deaf = v.self_deaf || v.deaf, muted = v.self_mute || v.mute || vs.mute;
+        const cls = [hub.speaking.has(vs.user.id) && "talking", vs.joinedAt && now - vs.joinedAt < 10_000 && "joined", (deaf || muted) && "quiet"].filter(Boolean).join(" ");
+        return `<div class="dc-person ${cls}"><div class="dc-av"><img src="${avatarUrl(vs.user)}">${deaf ? `<i>🔕</i>` : muted ? `<i>🔇</i>` : ""}</div><span>${esc(nameOf(vs))}</span></div>`;
+      }).join("");
+
+      const head = hub.channel
+        ? `<div class="dc-head"><span class="dc-ch">🔊 ${esc(hub.channel.name)}</span><span class="dc-guild">${esc(hub.guild?.name ?? "")}</span><span class="dc-count">${members.length}</span></div>`
+        : "";
+      const parts = [head, hub.channel ? `<div class="dc-people">${people || `<span class="dc-empty">Nobody else is here.</span>`}</div>` : ""];
+
+      if (o.chat && hub.chat) {
+        // Newest last; the list is laid out bottom-up (column-reverse) so it stays pinned to the latest.
+        const rows = [
+          ...hub.messages.map((m) => ({ at: Date.parse(m.timestamp) || 0, m })),
+          ...hub.activity.map((a) => ({ at: a.at, a })),
+        ].sort((x, y) => x.at - y.at);
+        let prev = null;
+        const html = rows.map(({ m, a, at }) => {
+          if (a) { prev = null; return `<div class="dc-act ${a.kind}">${a.kind === "join" ? "→" : "←"} ${esc(a.name)} ${a.kind === "join" ? "joined" : "left"}</div>`; }
+          const who = m.nick || m.author?.global_name || m.author?.username || "?";
+          const same = prev && prev.author?.id === m.author?.id && at - (Date.parse(prev.timestamp) || 0) < 5 * 60_000;
+          prev = m;
+          const files = (m.attachments ?? []).map((f) => (/^image\//.test(f.content_type ?? "") || /\.(png|jpe?g|gif|webp)$/i.test(f.filename ?? ""))
+            ? `<img class="dc-img" src="${esc(f.proxy_url || f.url)}">` : `<span class="dc-file">📎 ${esc(f.filename)}</span>`).join("");
+          const extra = m.sticker_items?.length ? `<span class="dc-file">[sticker]</span>` : (!m.content && m.embeds?.length ? `<span class="dc-file">🔗 ${esc(m.embeds[0].title ?? "link")}</span>` : "");
+          return `<div class="dc-msg${same ? " cont" : ""}">
+            ${same ? `<div class="dc-mav"></div>` : `<img class="dc-mav" src="${avatarUrl(m.author)}">`}
+            <div class="dc-body">${same ? "" : `<div class="dc-meta"><b style="${m.author_color ? `color:${esc(m.author_color)}` : ""}">${esc(who)}</b><time>${clockTime(m.timestamp)}</time></div>`}
+              <div class="dc-text">${messageHtml(m)}${m.edited_timestamp ? ` <small>(edited)</small>` : ""}</div>${files}${extra}</div></div>`;
+        }).reverse().join("");
+        const title = hub.chat.id !== hub.channel?.id ? `<div class="dc-chat-title"># ${esc(hub.chat.name)}</div>` : "";
+        parts.push(`${title}<div class="dc-chat">${html || `<div class="dc-empty">No messages yet.</div>`}</div>`);
+      }
+      const next = parts.join("");
+      if (next !== lastChat) { host.innerHTML = next; lastChat = next; }
+    };
+    const nameOf = (vs) => vs?.nick || vs?.user?.global_name || vs?.user?.username || "Someone";
+
+    render();
+    const stop = hub.watch(render);
+    return { destroy: stop };
+  },
+};
+
+export const WIDGETS = { now, forecast, discord, league, clock, weather };

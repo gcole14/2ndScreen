@@ -1,0 +1,170 @@
+/* Pond: calm dusk shell. Book serif for titles and big numbers, a clean sans
+   for labels, charcoal cards with big radii, a frosted widget panel,
+   lavender for "selected", lime-on-dark-green for "on", soft orange
+   highlights. Fonts fall back to Windows' Sitka serif / Segoe UI Variable
+   when Newsreader / Manrope aren't installed. */
+:root[data-theme="pond"] {
+  --bg: #1c2233;
+  --panel: #1e1e1e;
+  --panel2: #1e1e1e;
+  --line: #333333;
+  --text: #f4f2ee;
+  --muted: #9a9a9a;
+  --soft: #c8c6c2;
+  --ok: #b6f04a;
+  --bad: #ffa36c;
+  --ally: #9cb9ff;
+  --enemy: #ff8f80;
+  --gold: #ffc47a;
+  --rain: #c9c0f5;
+  --lavender: #d4ccf5;
+  --orange: #ffa36c;
+  --lime: #b6f04a;
+  --leaf: #1f3a1a;
+  --accent: var(--lavender);
+  --accent-fg: #262038;
+  --drop: var(--lavender);
+
+  --font: "Manrope", "Figtree", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Newsreader", "Source Serif 4", "Sitka Heading", "Sitka Text", Georgia, serif;
+  --font-key: var(--font-display);
+  --display-weight: 400;
+  --display-tracking: -.02em;
+  --key-label-weight: 400;
+
+  --gap: 16px;
+  --radius-panel: 32px;
+  --radius-card: 30px;
+  --radius-key: 26px;
+  --radius-ctl: 18px;
+
+  /* dusk: navy at the top, through slate, to dusty rose */
+  --app-bg: linear-gradient(180deg, #1c2233 0%, #263044 26%, #3b4252 50%, #5a4953 74%, #7a5450 91%, #694b52 100%);
+  --widgets-bg: linear-gradient(180deg, rgb(255 255 255 / .06), rgb(255 255 255 / .02)), rgb(22 22 26 / .32);
+  --widgets-border: 1px solid rgb(255 255 255 / .07);
+  --widgets-blur: blur(28px) saturate(1.15);
+  --card-bg: #1e1e1e;
+  --card-border: 1px solid #2c2c2c;
+  --ctl-bg: rgb(30 30 30 / .78);
+  --ctl-border: 1px solid #333;
+  --ctl-shadow: 0 8px 22px rgb(0 0 0 / .28);
+  --pill-bg: rgb(30 30 30 / .78);
+  --tab-font: var(--font-display);
+  --tab-weight: 400;
+  --tab-fg: #d6d3cf;
+
+  --key-fg: var(--text);
+  --key-border: 1px solid rgb(255 255 255 / .06);
+  --key-shadow: 0 10px 28px rgb(0 0 0 / .26);
+  --key-text-shadow: none;
+  --key-pressed-filter: brightness(1.25);
+  --badge-bg: var(--lime);
+  --badge-fg: #182a10;
+  --slot-border: 1px solid rgb(255 255 255 / .12);
+  --slot-border-arranging: 1px solid rgb(212 204 245 / .45);
+
+  --toast-bg: #1e1e1e;
+  --toast-border: 1px solid #333;
+  --toast-radius: 20px;
+}
+
+/* Sitka defaults to old-style (bouncing) digits; keep numbers on one line */
+:root[data-theme="pond"] body { font-variant-numeric: lining-nums; }
+:root[data-theme="pond"] :is(.c-time, .nw-time, .nw-temp, .fc-htemp, .fc-hi, .fc-lo, .wx-temp, .wx-htemp, #clock, .lg-clock, .lg-me-kda, .lg-obj-time, .lg-score) {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* ---- tiles: icon top-left, serif label bottom-left ---- */
+:root[data-theme="pond"] .key {
+  /* charcoal, warmed by the button's own colour (on .key so --c resolves) */
+  --key-bg:
+    linear-gradient(150deg, color-mix(in srgb, var(--c) 38%, transparent) 0%, transparent 58%),
+    linear-gradient(180deg, rgb(255 255 255 / .035), transparent),
+    #1e1e1e;
+  --key-active-bg: linear-gradient(150deg, #34481f 0%, var(--leaf) 70%);
+  --key-active-shadow: inset 0 0 0 2px var(--lime), 0 0 26px rgb(182 240 74 / .16);
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 11% 11% 10%;
+  gap: 0;
+}
+:root[data-theme="pond"] .key .icon { font-size: 30cqmin; filter: none; }
+:root[data-theme="pond"] .key .icon img { width: 34cqmin; height: 34cqmin; filter: none; }
+:root[data-theme="pond"] .key .badge:empty { display: none !important; }
+:root[data-theme="pond"] .key .label {
+  font-size: clamp(16px, 15cqmin, 32px);
+  line-height: 1.1;
+  letter-spacing: -.005em;
+  text-align: left;
+  max-width: 100%;
+  margin-top: 0; /* space-between already separates icon and label */
+}
+:root[data-theme="pond"] .key.nolabel { align-items: center; justify-content: center; padding: 0; }
+:root[data-theme="pond"] .key.nolabel .icon { font-size: 44cqmin; }
+:root[data-theme="pond"] .key.nolabel .icon img { width: 58cqmin; height: 58cqmin; }
+:root[data-theme="pond"] .key.fill {
+  background: var(--img) center / cover no-repeat, #1e1e1e;
+  justify-content: flex-end;
+  padding: 0 11% 10%;
+}
+:root[data-theme="pond"] .key.fill::after { background: linear-gradient(180deg, transparent 52%, rgb(16 16 18 / .78)); }
+:root[data-theme="pond"] .key.active .icon { filter: drop-shadow(0 0 10px rgb(182 240 74 / .35)); }
+:root[data-theme="pond"] .key .badge { top: 12px; right: 12px; border-radius: 999px; padding: 4px 10px; font-weight: 700; }
+:root[data-theme="pond"] .key.active .badge.live::before { color: #b0341c; }
+:root[data-theme="pond"] .key.err { box-shadow: inset 0 0 0 2px var(--orange); }
+
+/* ---- top bar ---- */
+:root[data-theme="pond"] .tab { font-size: 21px; padding: 0 22px; letter-spacing: .005em; backdrop-filter: blur(16px); }
+:root[data-theme="pond"] body.portrait .tab { font-size: 18px; padding: 0 15px; }
+:root[data-theme="pond"] .tab.drop-over { background: var(--orange); color: #3a1c0c; }
+:root[data-theme="pond"] #clock { color: var(--text); font-weight: 400; font-size: 26px; }
+:root[data-theme="pond"] .iconbtn { backdrop-filter: blur(16px); font-variant-emoji: text; font-size: 24px; }
+:root[data-theme="pond"] #arrange.on { font-family: var(--font-display); font-weight: 400; font-size: 20px; }
+:root[data-theme="pond"] .pill.ok::before { box-shadow: 0 0 8px rgb(182 240 74 / .6); }
+
+/* ---- widget panel ---- */
+:root[data-theme="pond"] #widgets { padding: 18px 20px 20px; box-shadow: 0 20px 50px rgb(0 0 0 / .18); }
+:root[data-theme="pond"] .wbar { color: var(--soft); font-weight: 600; letter-spacing: .01em; }
+
+:root[data-theme="pond"] .c-time { font-size: min(24cqw, 44cqh); }
+:root[data-theme="pond"] .c-date { font-weight: 500; color: var(--soft); }
+
+:root[data-theme="pond"] .nw-date { font-weight: 500; color: var(--soft); }
+:root[data-theme="pond"] :is(.nw-wx, .w-forecast) { box-shadow: 0 14px 36px rgb(0 0 0 / .25); }
+:root[data-theme="pond"] :is(.nw-cond, .fc-title span) { font-family: var(--font-display); font-weight: 400; }
+:root[data-theme="pond"] .nw-cond { font-size: min(5.6cqw, 7cqh); }
+:root[data-theme="pond"] .nw-icon { filter: none; }
+:root[data-theme="pond"] :is(.fc-htemp, .fc-hi) { font-family: var(--font-display); font-weight: 400; }
+:root[data-theme="pond"] .fc-bar i { background: linear-gradient(90deg, var(--lavender), var(--orange)); }
+:root[data-theme="pond"] #wdots button.on::before { background: var(--lavender); }
+
+:root[data-theme="pond"] .w-discord { box-shadow: 0 14px 36px rgb(0 0 0 / .25); --dc-join: var(--lavender); }
+:root[data-theme="pond"] :is(.dc-ch, .dc-wait b) { font-family: var(--font-display); font-weight: 400; }
+:root[data-theme="pond"] .dc-person.talking .dc-av { box-shadow: 0 0 0 3px var(--lime), 0 0 16px rgb(182 240 74 / .45); }
+
+:root[data-theme="pond"] .w-weather { padding: 4cqh 5cqw; box-shadow: 0 14px 36px rgb(0 0 0 / .25); }
+:root[data-theme="pond"] .wx-cond { font-family: var(--font-display); font-weight: 400; font-size: min(5.4cqw, 10.5cqh); }
+:root[data-theme="pond"] .wx-place { font-weight: 500; }
+:root[data-theme="pond"] .wx-icon { filter: none; }
+:root[data-theme="pond"] .wx-htemp { font-family: var(--font-display); font-weight: 400; font-size: min(3.6cqw, 7cqh); }
+:root[data-theme="pond"] .wx-ht { font-weight: 500; }
+
+/* League widget: serif headline numbers on charcoal cards */
+:root[data-theme="pond"] .lg-clock { font-weight: 400; }
+:root[data-theme="pond"] .lg-me-kda,
+:root[data-theme="pond"] .lg-obj-time[data-until],
+:root[data-theme="pond"] .lg-score { font-family: var(--font-display); font-weight: 400; }
+:root[data-theme="pond"] .lg-me-img { border-color: var(--lavender); }
+:root[data-theme="pond"] .lg-row.me { background: rgb(212 204 245 / .12); }
+:root[data-theme="pond"] .lg-port img,
+:root[data-theme="pond"] .lg-port .noimg { border-radius: 12px; }
+
+/* ---- toast ---- */
+:root[data-theme="pond"] #toast { border-left-width: 1px; padding-left: 46px; box-shadow: 0 16px 40px rgb(0 0 0 / .35); }
+:root[data-theme="pond"] #toast::before {
+  content: ""; position: absolute; left: 20px; top: 50%; width: 12px; height: 12px; margin-top: -6px;
+  border-radius: 50%; background: var(--orange);
+}
+:root[data-theme="pond"] #toast.info::before { background: var(--lime); }
+:root[data-theme="pond"] #toast,
+:root[data-theme="pond"] #toast.info { border-left-color: #333; }

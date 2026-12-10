@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>TouchDeck deck harness</title>
+  <link rel="stylesheet" href="../src/styles.css" />
+  <link rel="stylesheet" href="../src/themes/pond.css" />
+</head>
+<body>
+  <!-- The real deck page (src/index.html markup) with Tauri stubbed, for
+       previewing themes in a browser. ?theme=pond&page=Apps&active=1 -->
+  <div id="app">
+    <aside id="widgets">
+      <div class="wbar"><span id="profileIcon"></span><span id="profileName"></span>
+        <span class="wonly">
+          <button id="showButtons" class="iconbtn" title="Show buttons">▦</button>
+          <button id="gear2" class="iconbtn" title="Settings">⚙️</button>
+        </span>
+      </div>
+      <div id="wtop" class="widget"></div>
+      <!-- swipe left/right through these -->
+      <div id="wpages"><div id="wtrack"></div><nav id="wdots" aria-label="Widget pages"></nav></div>
+    </aside>
+    <section id="deck">
+      <header>
+        <nav id="tabs" aria-label="Pages"></nav>
+        <div id="status">
+          <span id="obs" class="pill" hidden>OBS</span>
+          <time id="clock"></time>
+          <button id="hideButtons" class="iconbtn" title="Back to widgets">✕</button>
+          <button id="arrange" class="iconbtn" title="Arrange buttons">✥</button>
+          <button id="gear" class="iconbtn" title="Settings">⚙️</button>
+        </div>
+      </header>
+      <main id="grid"></main>
+    </section>
+  </div>
+  <div id="toast" role="status"></div>
+  <script type="module">
+    const q = new URLSearchParams(location.search);
+    const cfg = await (await fetch(q.get("config") ?? "../src-tauri/default-config.json")).json();
+    if (q.get("theme")) cfg.theme = q.get("theme");
+    if (q.get("buttons")) (cfg.layout ??= {}).buttons = q.get("buttons") !== "0"; // ?buttons=0 → widgets only
+    cfg.obs = { enabled: false };
+    localStorage.setItem("page", q.get("page") ?? "");
+    // custom icons are looked up next to the config file
+    window.__TOUCHDECK_ICON_BASE__ = new URL("./", new URL(q.get("config") ?? "./", location.href)).href;
+    // ?discord=1 fakes a connected Discord (discord-mock.json); ?discord=needs-login etc. shows that state.
+    const dq = q.get("discord");
+    const dmock = dq ? await (await fetch("discord-mock.json")).json() : null;
+    const handlers = {};
+    window.__emit = (ev, payload) => (handlers[ev] ?? []).forEach((h) => h({ payload }));
+    if (dq) {
+      cfg.widgets ??= { top: { type: "now" }, pages: [{ type: "forecast" }] };
+      cfg.widgets.pages = [{ type: "discord" }, ...(cfg.widgets.pages ?? []).filter((w) => w.type !== "discord")];
+      localStorage.setItem("swipe", "0");
+    }
+    window.__TAURI__ = {
+      core: { invoke: async (cmd, a) => {
+        switch (cmd) {
+          case "discord_status": return dq ? { state: dq === "1" ? "ready" : dq } : { state: "off" };
+          case "discord_configure": case "discord_login": return null;
+          case "discord_rpc":
+            if (a.cmd === "GET_SELECTED_VOICE_CHANNEL" || a.cmd === "GET_CHANNEL") return structuredClone(dmock.channel);
+            if (a.cmd === "GET_GUILD") return dmock.guild;
+            return {};
+          case "get_config": return cfg;
+          // ?fg=League%20of%20Legends.exe switches to that app's profile; league-mock.json feeds the League widget
+          case "current_foreground": return q.get("fg") ? { exe: q.get("fg"), pid: 1, title: "" } : null;
+          case "pid_alive": return true;
+          case "league_data":
+            if (!q.get("fg") && !q.get("league")) throw "not in game"; // ?league=1: a match is running
+            return await (await fetch("league-mock.json")).json();
+          case "obs_settings": return { enabled: false };
+          default: return null;
+        }
+      } },
+      event: { listen: async (ev, h) => { (handlers[ev] ??= []).push(h); return () => {}; } },
+    };
+    await import("../src/main.js");
+    if (q.get("active")) setTimeout(() => document.querySelectorAll(".key")[1]?.classList.add("active"), 300);
+    if (q.get("toast")) setTimeout(() => { const t = document.getElementById("toast"); t.textContent = "Moved to Apps"; t.className = "show info"; }, 300);
+  </script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TouchDeck Settings</title>
+  <link rel="stylesheet" href="settings.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">⚙️ TouchDeck Settings</div>
+    <div id="dirty" class="dirty" hidden>Unsaved changes</div>
+    <div class="spacer"></div>
+    <button id="revert" class="btn ghost" disabled>Revert</button>
+    <button id="save" class="btn primary" disabled>Save <kbd>Ctrl S</kbd></button>
+  </header>
+  <div id="banner" class="banner" hidden></div>
+  <div class="body">
+    <nav class="side">
+      <button data-section="buttons" class="on"><span>🔲</span>Buttons &amp; pages</button>
+      <button data-section="layout"><span>📐</span>Layout</button>
+      <button data-section="widgets"><span>🧩</span>Widgets &amp; profiles</button>
+      <button data-section="advanced"><span>🛠️</span>Advanced</button>
+    </nav>
+    <main id="main"></main>
+  </div>
+  <div id="toast"></div>
+  <script type="module" src="settings.js"></script>
+</body>
+</html>

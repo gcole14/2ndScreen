@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>TouchDeck widget harness</title>
+  <link rel="stylesheet" href="../src/styles.css" />
+  <style>
+    /* Same size as the deck's widget column on a 1920x1080 touchscreen. */
+    body { overflow: auto; }
+    #widgets { width: 940px; height: 1050px; margin: 15px; }
+  </style>
+</head>
+<body>
+  <!-- Renders the widgets listed in ?w=clock,weather the way the deck does. -->
+  <aside id="widgets">
+    <div class="wbar"><span id="profileIcon">🖥️</span><span id="profileName">Desktop</span></div>
+    <div id="wstack"></div>
+  </aside>
+  <script type="module">
+    const { WIDGETS } = await import("../src/widgets.js");
+    const types = (new URLSearchParams(location.search).get("w") ?? "clock,weather").split(",");
+    for (const t of types) {
+      const host = document.createElement("div");
+      host.className = "widget";
+      document.getElementById("wstack").append(host);
+      WIDGETS[t].create(host, { ...WIDGETS[t].defaults }, { invoke: async () => null });
+    }
+  </script>
+</body>
+</html>

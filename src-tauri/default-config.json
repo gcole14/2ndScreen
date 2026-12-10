@@ -1,0 +1,447 @@
+{
+  "display": "auto",
+  "layout": {
+    "widgets": true,
+    "widgetSide": "left",
+    "widgetWidth": 50
+  },
+  "grid": {
+    "columns": 4,
+    "rows": 4
+  },
+  "obs": {
+    "enabled": true
+  },
+  "widgets": {
+    "top": {
+      "type": "now"
+    },
+    "pages": [
+      {
+        "type": "forecast"
+      },
+      {
+        "type": "league"
+      }
+    ]
+  },
+  "profiles": [
+    {
+      "name": "Desktop",
+      "icon": "🖥️",
+      "match": []
+    },
+    {
+      "name": "League of Legends",
+      "icon": "⚔️",
+      "match": [
+        "League of Legends.exe"
+      ],
+      "page": "League",
+      "show": "league"
+    }
+  ],
+  "pages": [
+    {
+      "name": "General",
+      "buttons": [
+        {
+          "label": "Mic",
+          "icon": "🎙️",
+          "color": "#5865F2",
+          "action": {
+            "type": "keys",
+            "keys": "f13"
+          }
+        },
+        {
+          "label": "Deafen",
+          "icon": "🎧",
+          "color": "#5865F2",
+          "action": {
+            "type": "keys",
+            "keys": "f14"
+          }
+        },
+        {
+          "label": "Push to talk",
+          "icon": "📢",
+          "color": "#4752C4",
+          "action": {
+            "type": "hold",
+            "keys": "f15"
+          }
+        },
+        {
+          "label": "Screenshot",
+          "icon": "📸",
+          "color": "#455A64",
+          "action": {
+            "type": "keys",
+            "keys": "win+shift+s"
+          }
+        },
+        {
+          "label": "Record",
+          "icon": "⏺️",
+          "color": "#B3261E",
+          "action": {
+            "type": "obs",
+            "request": "ToggleRecord"
+          }
+        },
+        {
+          "label": "Go live",
+          "icon": "📡",
+          "color": "#8E24AA",
+          "action": {
+            "type": "obs",
+            "request": "ToggleStream"
+          }
+        },
+        {
+          "label": "Save replay",
+          "icon": "⏪",
+          "color": "#37474F",
+          "action": {
+            "type": "obs",
+            "request": "SaveReplayBuffer"
+          }
+        },
+        {
+          "label": "Mute mic in OBS",
+          "icon": "🔇",
+          "color": "#37474F",
+          "action": {
+            "type": "obs",
+            "request": "ToggleInputMute",
+            "data": {
+              "inputName": "Mic/Aux"
+            }
+          }
+        },
+        {
+          "label": "Scene: Game",
+          "icon": "🎮",
+          "color": "#37474F",
+          "action": {
+            "type": "obs",
+            "request": "SetCurrentProgramScene",
+            "data": {
+              "sceneName": "Game"
+            }
+          }
+        },
+        {
+          "label": "Scene: BRB",
+          "icon": "☕",
+          "color": "#37474F",
+          "action": {
+            "type": "obs",
+            "request": "SetCurrentProgramScene",
+            "data": {
+              "sceneName": "BRB"
+            }
+          }
+        },
+        null,
+        null,
+        {
+          "label": "Apps",
+          "icon": "🗂️",
+          "color": "#00695C",
+          "action": {
+            "type": "page",
+            "page": "Apps"
+          }
+        },
+        {
+          "label": "League",
+          "icon": "⚔️",
+          "color": "#00695C",
+          "action": {
+            "type": "page",
+            "page": "League"
+          }
+        },
+        {
+          "label": "Game keys",
+          "icon": "🕹️",
+          "color": "#00695C",
+          "action": {
+            "type": "page",
+            "page": "Game"
+          }
+        },
+        null
+      ]
+    },
+    {
+      "name": "League",
+      "buttons": [
+        {
+          "label": "Recall",
+          "icon": "🏠",
+          "color": "#1E5AA8",
+          "action": {
+            "type": "keys",
+            "keys": "b"
+          }
+        },
+        {
+          "label": "Shop",
+          "icon": "🛒",
+          "color": "#C89B3C",
+          "action": {
+            "type": "keys",
+            "keys": "p"
+          }
+        },
+        {
+          "label": "Camera lock",
+          "icon": "🎥",
+          "color": "#1E5AA8",
+          "action": {
+            "type": "keys",
+            "keys": "y"
+          }
+        },
+        {
+          "label": "Scoreboard (hold)",
+          "icon": "📋",
+          "color": "#1E5AA8",
+          "action": {
+            "type": "hold",
+            "keys": "tab"
+          }
+        },
+        {
+          "label": "Laugh",
+          "icon": "😂",
+          "color": "#6A1B9A",
+          "action": {
+            "type": "keys",
+            "keys": "ctrl+4"
+          }
+        },
+        {
+          "label": "Dance",
+          "icon": "💃",
+          "color": "#6A1B9A",
+          "action": {
+            "type": "keys",
+            "keys": "ctrl+3"
+          }
+        },
+        {
+          "label": "Mastery",
+          "icon": "🏅",
+          "color": "#6A1B9A",
+          "action": {
+            "type": "keys",
+            "keys": "ctrl+6"
+          }
+        },
+        {
+          "label": "FPS / ping",
+          "icon": "📶",
+          "color": "#455A64",
+          "action": {
+            "type": "keys",
+            "keys": "ctrl+f"
+          }
+        },
+        {
+          "label": "Mute all",
+          "icon": "🤐",
+          "color": "#7B1F1F",
+          "action": {
+            "type": "multi",
+            "delay": 120,
+            "steps": [
+              {
+                "type": "keys",
+                "keys": "enter"
+              },
+              {
+                "type": "text",
+                "text": "/mute all"
+              },
+              {
+                "type": "keys",
+                "keys": "enter"
+              }
+            ]
+          }
+        },
+        {
+          "label": "GG",
+          "icon": "🤝",
+          "color": "#2E7D32",
+          "action": {
+            "type": "multi",
+            "delay": 120,
+            "steps": [
+              {
+                "type": "keys",
+                "keys": "shift+enter"
+              },
+              {
+                "type": "text",
+                "text": "gg wp"
+              },
+              {
+                "type": "keys",
+                "keys": "enter"
+              }
+            ]
+          }
+        },
+        {
+          "label": "Surrender",
+          "icon": "🏳️",
+          "color": "#7B1F1F",
+          "action": {
+            "type": "multi",
+            "delay": 120,
+            "steps": [
+              {
+                "type": "keys",
+                "keys": "enter"
+              },
+              {
+                "type": "text",
+                "text": "/ff"
+              },
+              {
+                "type": "keys",
+                "keys": "enter"
+              }
+            ]
+          }
+        },
+        null,
+        {
+          "label": "General",
+          "icon": "⬅️",
+          "color": "#00695C",
+          "action": {
+            "type": "page",
+            "page": "General"
+          }
+        },
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "name": "Game",
+      "buttons": [
+        {
+          "label": "F5",
+          "icon": "🔁",
+          "color": "#E65100",
+          "action": {
+            "type": "keys",
+            "keys": "f5"
+          }
+        },
+        {
+          "label": "Map",
+          "icon": "🗺️",
+          "color": "#E65100",
+          "action": {
+            "type": "keys",
+            "keys": "m"
+          }
+        },
+        {
+          "label": "Inventory",
+          "icon": "🎒",
+          "color": "#E65100",
+          "action": {
+            "type": "keys",
+            "keys": "i"
+          }
+        },
+        {
+          "label": "Combo",
+          "icon": "⚡",
+          "color": "#BF360C",
+          "action": {
+            "type": "keys",
+            "keys": [
+              "q",
+              "w",
+              "e"
+            ],
+            "delay": 80
+          }
+        }
+      ]
+    },
+    {
+      "name": "Apps",
+      "buttons": [
+        {
+          "label": "Discord",
+          "icon": "💬",
+          "color": "#5865F2",
+          "action": {
+            "type": "launch",
+            "target": "%LOCALAPPDATA%\\Discord\\Update.exe",
+            "args": "--processStart Discord.exe"
+          }
+        },
+        {
+          "label": "OBS",
+          "icon": "🎥",
+          "color": "#302E31",
+          "action": {
+            "type": "launch",
+            "target": "C:\\Program Files\\obs-studio\\bin\\64bit\\obs64.exe",
+            "cwd": "C:\\Program Files\\obs-studio\\bin\\64bit"
+          }
+        },
+        {
+          "label": "Riot Client",
+          "icon": "⚔️",
+          "color": "#D13639",
+          "action": {
+            "type": "launch",
+            "target": "C:\\Riot Games\\Riot Client\\RiotClientServices.exe",
+            "args": "--launch-product=league_of_legends --launch-patchline=live"
+          }
+        },
+        {
+          "label": "Spotify",
+          "icon": "🎵",
+          "color": "#1DB954",
+          "action": {
+            "type": "launch",
+            "target": "spotify:"
+          }
+        },
+        {
+          "label": "Videos",
+          "icon": "📁",
+          "color": "#455A64",
+          "action": {
+            "type": "launch",
+            "target": "%USERPROFILE%\\Videos"
+          }
+        },
+        {
+          "label": "Task Manager",
+          "icon": "📊",
+          "color": "#455A64",
+          "action": {
+            "type": "keys",
+            "keys": "ctrl+shift+esc"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "channel": {
+    "id": "900", "name": "General", "guild_id": "800",
+    "voice_states": [
+      { "nick": "Grant", "user": { "id": "100000000000000001", "username": "grant", "avatar": null }, "voice_state": {} },
+      { "nick": "Maya", "user": { "id": "100000000000000002", "username": "maya", "avatar": null }, "voice_state": {} },
+      { "nick": "Theo", "user": { "id": "100000000000000003", "username": "theo", "avatar": null }, "voice_state": { "self_mute": true } },
+      { "nick": "Jules", "user": { "id": "100000000000000004", "username": "jules", "avatar": null }, "voice_state": { "self_deaf": true, "self_mute": true } }
+    ],
+    "messages": [
+      { "id": "1", "content": "anyone up for aram after this?", "author": { "id": "100000000000000002", "username": "maya" }, "nick": "Maya", "author_color": "#f47fff", "timestamp": "2026-12-10T08:40:00Z" },
+      { "id": "2", "content": "yes, give me 10", "author": { "id": "100000000000000003", "username": "theo" }, "nick": "Theo", "timestamp": "2026-12-10T08:41:00Z" },
+      { "id": "3", "content": "need to grab food first", "author": { "id": "100000000000000003", "username": "theo" }, "nick": "Theo", "timestamp": "2026-12-10T08:41:30Z" },
+      { "id": "4", "content": "<@100000000000000003> bring me something too", "mentions": [{ "id": "100000000000000003", "username": "theo" }], "author": { "id": "100000000000000004", "username": "jules" }, "nick": "Jules", "author_color": "#1abc9c", "timestamp": "2026-12-10T08:43:00Z" },
+      { "id": "5", "content": "this patch notes thread is wild https://www.leagueoflegends.com/en-us/news/game-updates/patch-notes/", "author": { "id": "100000000000000001", "username": "grant" }, "nick": "Grant", "author_color": "#5865f2", "timestamp": "2026-12-10T08:50:00Z" },
+      { "id": "6", "content": "lmao", "author": { "id": "100000000000000002", "username": "maya" }, "nick": "Maya", "author_color": "#f47fff", "timestamp": "2026-12-10T08:51:00Z", "edited_timestamp": "2026-12-10T08:51:10Z" },
+      { "id": "7", "content": "", "attachments": [{ "filename": "build.txt", "content_type": "text/plain" }], "author": { "id": "100000000000000004", "username": "jules" }, "nick": "Jules", "author_color": "#1abc9c", "timestamp": "2026-12-10T08:55:00Z" }
+    ]
+  },
+  "guild": { "id": "800", "name": "Friday Night Crew" }
+}
