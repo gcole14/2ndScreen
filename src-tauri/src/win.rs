@@ -5,6 +5,8 @@
 //! it receives touches/clicks, but Windows never activates it, so the game
 //! stays in the foreground and keeps receiving the keystrokes we send.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -18,6 +20,10 @@ const MA_NOACTIVATE: isize = 3;
 const PA_NOACTIVATE: isize = 3;
 const SUBCLASS_ID: usize = 0x7D3C;
 
+/// While the Discord compose box is in use the deck is allowed to take focus,
+/// so the physical keyboard types into it.
+static ALLOW_ACTIVATE: AtomicBool = AtomicBool::new(false);
+
 unsafe extern "system" fn no_activate_proc(
     hwnd: HWND,
     msg: u32,
@@ -26,6 +32,9 @@ unsafe extern "system" fn no_activate_proc(
     _id: usize,
     _data: usize,
 ) -> LRESULT {
+    if ALLOW_ACTIVATE.load(Ordering::Relaxed) {
+        return unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
+    }
     match msg {
         // Mouse click (or touch promoted to mouse) on us or any child (WebView2).
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE),
@@ -45,6 +54,16 @@ pub fn make_non_activating(hwnd: HWND) -> windows::core::Result<()> {
         SetWindowSubclass(hwnd, Some(no_activate_proc), SUBCLASS_ID, 0).ok()?;
     }
     Ok(())
+}
+
+/// Let the deck take keyboard focus (true) or go back to never activating.
+pub fn set_activatable(hwnd: HWND, on: bool) {
+    ALLOW_ACTIVATE.store(on, Ordering::Relaxed);
+    unsafe {
+        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+        let ex = if on { ex & !WS_EX_NOACTIVATE.0 } else { ex | WS_EX_NOACTIVATE.0 };
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex as isize);
+    }
 }
 
 /// A string describing every monitor's rectangle (physical pixels). It changes

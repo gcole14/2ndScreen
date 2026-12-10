@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    touchdeck_lib::run()
+    second_screen_lib::run()
 }

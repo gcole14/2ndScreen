@@ -20,6 +20,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ---- top bar ---- */
 .top { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .brand { font-size: 16px; font-weight: 700; }
+.brand-mark { margin-right: 6px; }
 .dirty { color: var(--warn); font-weight: 600; font-size: 13px; }
 .dirty::before { content: "●  "; }
 .spacer { flex: 1; }
@@ -208,3 +209,13 @@ input[type=range] { width: 260px; accent-color: var(--accent); }
 .steps { margin: 4px 0 12px; padding-left: 20px; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .steps a { color: #8ea1ff; }
 .steps code { background: #23252e; border-radius: 4px; padding: 1px 5px; }
+
+/* Discord widget: chat channel list */
+.dch-list { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 6px; }
+.dch-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line2); border-radius: 9px; background: var(--panel2); }
+.dch-add { gap: 8px; margin-top: 6px; }
+.dch-add select, .dch-add input { flex: 1; min-width: 0; }
+
+/* Advanced: updates */
+.update-row { margin: 10px 0 4px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 9px; }
+.update-notes { display: block; white-space: pre-line; margin-top: 4px; }

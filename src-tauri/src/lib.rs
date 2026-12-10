@@ -1,7 +1,9 @@
 mod apps;
+mod compose;
 mod discord;
 mod fg;
 mod input;
+mod update;
 mod win;
 
 use std::{
@@ -79,6 +81,79 @@ async fn discord_rpc(cmd: String, args: Option<Value>, evt: Option<String>, stat
     tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "Discord didn't answer".to_string())?)
         .await
         .map_err(|e| e.to_string())?
+}
+
+fn deck_hwnd(app: &AppHandle) -> Result<HWND, String> {
+    let w = app.get_webview_window("main").ok_or("no deck window")?;
+    Ok(HWND(w.hwnd().map_err(|e| e.to_string())?.0))
+}
+
+/// The Discord message box: let the deck take keyboard focus while you type
+/// (true), or hand focus back to the game (false). See compose.rs.
+#[tauri::command]
+fn deck_focus(on: bool, app: AppHandle) -> Result<bool, String> {
+    let deck = deck_hwnd(&app)?;
+    if on {
+        Ok(compose::take_focus(deck))
+    } else {
+        compose::give_back(deck);
+        Ok(true)
+    }
+}
+
+/// Post a message as you: open the channel in Discord, then type it there.
+#[tauri::command]
+async fn discord_send(channel_id: String, text: String, app: AppHandle, state: tauri::State<'_, State>) -> Result<(), String> {
+    let text = text.trim().to_string();
+    if text.is_empty() {
+        return Ok(());
+    }
+    let deck = deck_hwnd(&app)?.0 as isize;
+    let (reply, rx) = std::sync::mpsc::channel();
+    state.discord.send(discord::Msg::Rpc {
+        cmd: "SELECT_TEXT_CHANNEL".into(),
+        args: serde_json::json!({ "channel_id": channel_id }),
+        evt: None,
+        reply,
+    });
+    tauri::async_runtime::spawn_blocking(move || {
+        rx.recv_timeout(Duration::from_secs(10)).map_err(|_| "Discord didn't answer".to_string())?
+            .map_err(|e| format!("Discord couldn't open that channel: {e}"))?;
+        compose::type_into_discord(HWND(deck as *mut _), &text)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+// ---- updates (see update.rs)
+/// Let go of any keys the deck is holding, before 2ndScreen exits.
+fn release_held(app: &AppHandle) {
+    let held = std::mem::take(&mut *app.state::<State>().held.lock().unwrap());
+    let _ = input::keys_up(&held);
+}
+
+#[tauri::command]
+fn app_info(app: AppHandle) -> Value {
+    serde_json::json!({
+        "version": app.package_info().version.to_string(),
+        "updates": update::configured(&app),
+        "installed": update::installed(),
+        "pending": update::pending(&app),
+    })
+}
+
+#[tauri::command]
+async fn update_check(app: AppHandle) -> Result<Option<Value>, String> {
+    let a = app.clone();
+    update::check(&app, move || release_held(&a)).await
+}
+
+#[tauri::command]
+async fn update_install(app: AppHandle) -> Result<(), String> {
+    if let Some(dir) = app.state::<State>().config_path.parent() {
+        write_log(dir, &format!("installing update {}", update::pending(&app).map(|p| p["version"].to_string()).unwrap_or_default()));
+    }
+    update::install(&app).await
 }
 
 #[tauri::command]
@@ -240,10 +315,10 @@ fn list_windows() -> Vec<fg::AppWindow> {
 }
 
 /// League of Legends Live Client Data (only answers while you're in a match).
-/// Set TOUCHDECK_LEAGUE_MOCK to a JSON file to test without a match.
+/// Set SECONDSCREEN_LEAGUE_MOCK to a JSON file to test without a match.
 #[tauri::command]
 async fn league_data(state: tauri::State<'_, State>) -> Result<Value, String> {
-    if let Ok(mock) = std::env::var("TOUCHDECK_LEAGUE_MOCK") {
+    if let Ok(mock) = std::env::var("SECONDSCREEN_LEAGUE_MOCK") {
         let text = fs::read_to_string(&mock).map_err(|e| e.to_string())?;
         return serde_json::from_str(&text).map_err(|e| e.to_string());
     }
@@ -316,7 +391,7 @@ fn open_settings_window(app: &AppHandle, select: Option<(usize, usize)>) -> taur
     }
     *app.state::<State>().pending_selection.lock().unwrap() = select;
     let w = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
-        .title("TouchDeck Settings")
+        .title("2ndScreen Settings")
         .inner_size(1440.0, 920.0)
         .min_inner_size(1100.0, 720.0)
         .visible(false)
@@ -359,7 +434,7 @@ fn icon_name_ok(name: &str) -> bool {
         && ICON_EXTS.contains(&ext)
 }
 
-/// Copy an image into TouchDeck's icons folder; returns the stored name.
+/// Copy an image into 2ndScreen's icons folder; returns the stored name.
 #[tauri::command]
 fn import_icon(path: String, state: tauri::State<State>) -> Result<String, String> {
     let src = PathBuf::from(&path);
@@ -444,6 +519,37 @@ fn place(app: &AppHandle) -> tauri::Result<String> {
     Ok(format!("{} {}x{}", target.name().cloned().unwrap_or_default(), s.width, s.height))
 }
 
+/// The app used to be called TouchDeck, with its data in
+/// %APPDATA%\com.local.touchdeck. On the first start as 2ndScreen, copy the
+/// config, custom icons and Discord sign-in across (the old folder is left
+/// alone).
+fn move_old_data(dir: &std::path::Path) -> Option<String> {
+    let old = dir.parent()?.join("com.local.touchdeck");
+    if dir.join("config.json").exists() || !old.join("config.json").exists() {
+        return None;
+    }
+    let copy = |from: &std::path::Path, to: &std::path::Path| fs::copy(from, to).map(|_| ());
+    let mut failed = Vec::new();
+    for name in ["config.json", "discord-token.json"] {
+        if old.join(name).exists() && copy(&old.join(name), &dir.join(name)).is_err() {
+            failed.push(name.to_string());
+        }
+    }
+    if let Ok(icons) = fs::read_dir(old.join("icons")) {
+        let _ = fs::create_dir_all(dir.join("icons"));
+        for e in icons.flatten() {
+            if copy(&e.path(), &dir.join("icons").join(e.file_name())).is_err() {
+                failed.push(e.file_name().to_string_lossy().into_owned());
+            }
+        }
+    }
+    Some(if failed.is_empty() {
+        format!("copied settings from {}", old.display())
+    } else {
+        format!("copied settings from {} (couldn't copy: {})", old.display(), failed.join(", "))
+    })
+}
+
 fn watch_config(app: AppHandle, path: PathBuf) {
     thread::spawn(move || {
         let mtime = |p: &PathBuf| fs::metadata(p).and_then(|m| m.modified()).ok();
@@ -454,7 +560,11 @@ fn watch_config(app: AppHandle, path: PathBuf) {
             let now = mtime(&path);
             if now != last {
                 last = now;
-                let display = read_config(&path).ok().and_then(|c| c.get("display").cloned());
+                let cfg = read_config(&path).ok();
+                if let Some(c) = &cfg {
+                    let _ = update::apply_autostart(c);
+                }
+                let display = cfg.as_ref().and_then(|c| c.get("display").cloned());
                 if display != last_display {
                     last_display = display;
                     let h = app.clone();
@@ -496,11 +606,11 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let edit = MenuItem::with_id(app, "edit", "Edit config.json", true, None::<&str>)?;
     let reload = MenuItem::with_id(app, "reload", "Reload && re-place", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit TouchDeck", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit 2ndScreen", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&settings, &edit, &reload, &sep, &quit])?;
     TrayIconBuilder::with_id("tray")
         .icon(app.default_window_icon().cloned().expect("icon"))
-        .tooltip("TouchDeck")
+        .tooltip("2ndScreen")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "settings" => {
@@ -532,11 +642,13 @@ pub fn run() {
             let _ = place(app);
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::Updates::default())
         .invoke_handler(tauri::generate_handler![
             get_config, save_config, open_config, send_keys, type_text, key_down, key_up, launch,
             obs_settings, current_foreground, pid_alive, list_windows, league_data, list_displays,
             open_settings, take_settings_selection, place_window, import_icon, deck_log,
-            discord_configure, discord_status, discord_login, discord_rpc
+            discord_configure, discord_status, discord_login, discord_rpc, discord_send, deck_focus, app_info, update_check, update_install
         ])
         // Custom button images, served to both windows as http://tdicon.localhost/<name>
         .register_uri_scheme_protocol("tdicon", |ctx, request| {
@@ -556,6 +668,7 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_config_dir()?;
             fs::create_dir_all(&dir)?;
+            let moved = move_old_data(&dir);
             let config_path = dir.join("config.json");
             if !config_path.exists() {
                 fs::write(&config_path, DEFAULT_CONFIG)?;
@@ -590,7 +703,15 @@ pub fn run() {
                 env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION")
             ));
 
+            if let Err(e) = read_config(&config_path).and_then(|c| update::apply_autostart(&c)) {
+                write_log(&dir, &format!("start with Windows: {e}"));
+            }
+            if let Some(m) = moved {
+                write_log(&dir, &m);
+            }
             build_tray(app.handle())?;
+            let (h, log_dir) = (app.handle().clone(), dir.clone());
+            update::watch(app.handle().clone(), move || release_held(&h), move |m| write_log(&log_dir, m));
             watch_config(app.handle().clone(), config_path);
             watch_foreground(app.handle().clone());
             watch_displays(app.handle().clone());

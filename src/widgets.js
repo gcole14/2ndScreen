@@ -1,7 +1,9 @@
 // Widgets for the deck's widget area. Each type has:
 //   title, description, defaults (options), fields (for the settings editor)
 //   create(host, options, ctx) -> { destroy() }
-// ctx = { invoke }
+// ctx = { invoke, discord }
+
+import { chatChannels } from "./discord.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const mmss = (sec) => {
@@ -525,39 +527,123 @@ const DISCORD_WAIT = {
   off: ["Discord isn't set up yet", "Add your Discord app in Settings → Widgets & profiles → Discord."],
   "not-running": ["Discord isn't running", "Open Discord and this connects by itself."],
   connecting: ["Connecting to Discord…", ""],
-  authorizing: ["Approve TouchDeck in Discord", "Discord is showing an \"Authorize\" window on your main screen."],
+  authorizing: ["Approve 2ndScreen in Discord", "Discord is showing an \"Authorize\" window on your main screen."],
   error: ["Discord refused the connection", ""],
 };
 
 const discord = {
-  title: "Discord: voice channel",
-  description: "Who's in your current voice channel (lit up while they talk, glowing when they've just joined) and the channel's chat, live. Needs the one-time Discord setup above.",
-  defaults: { chat: true, channel: "" },
+  title: "Discord: voice channel & chat",
+  description: "Who's in your current voice channel (lit up while they talk, glowing when they've just joined) and chat, live. Add text channels (like #general in a few servers) and flip between them with the tabs. Tap the message box to type on your keyboard; Enter posts it as you. Needs the one-time Discord setup above.",
+  defaults: { chat: true, compose: true, channels: [] },
   fields: [
     { key: "chat", label: "Show the chat", type: "bool" },
-    { key: "channel", label: "Text channel ID (blank: the voice channel's own chat)", type: "text" },
+    { key: "compose", label: "Message box (type with your keyboard)", type: "bool" },
+    { key: "channels", label: "Chat channels", type: "discord-channels" },
   ],
-  create(host, o, { discord: hub }) {
+  create(host, o, { discord: hub, invoke }) {
     host.classList.add("w-discord");
     if (!hub) { host.innerHTML = `<div class="dc-wait">Discord isn't available here.</div>`; return { destroy() {} }; }
-    hub.setChatChannel(o.channel);
-    let lastChat = "";
+    hub.configureChat({ voice: !!o.chat, channels: o.chat ? chatChannels(o) : [] });
+
+    // Two parts: everything above the message box is re-rendered as data
+    // changes; the message box is built once so typing is never interrupted.
+    const main = document.createElement("div");
+    main.className = "dc-main";
+    const compose = document.createElement("form");
+    compose.className = "dc-compose";
+    compose.hidden = true;
+    compose.innerHTML = `<input class="dc-input" type="text" maxlength="2000" autocomplete="off" spellcheck="true" enterkeyhint="send">
+      <button class="dc-send" type="submit" aria-label="Send">➤</button><div class="dc-note"></div>`;
+    host.append(main, compose);
+    const input = compose.querySelector(".dc-input"), note = compose.querySelector(".dc-note");
+    let lastMain = "";
+
+    // ---- the message box
+    // The deck never takes focus (so your game keeps the keyboard). Tapping
+    // the box lets it take focus until you send, press Esc or tap elsewhere;
+    // then the game gets focus back.
+    let typing = false, sending = false, noteTimer;
+    const say = (msg, kind = "") => {
+      note.textContent = msg;
+      note.className = `dc-note ${kind}`;
+      clearTimeout(noteTimer);
+      if (msg && kind !== "busy") noteTimer = setTimeout(() => (note.textContent = ""), kind === "err" ? 8000 : 2500);
+    };
+    const release = () => {
+      if (!typing || sending) return;
+      typing = false;
+      compose.classList.remove("typing");
+      if (document.activeElement === input) input.blur();
+      invoke("deck_focus", { on: false }).catch(() => {});
+    };
+    const startTyping = async () => {
+      if (sending) return;
+      if (!typing) {
+        typing = true;
+        compose.classList.add("typing");
+        const ok = await invoke("deck_focus", { on: true }).catch(() => false);
+        if (!ok) say("Windows wouldn't give the deck focus. Tap the box again.", "err");
+      }
+      input.focus();
+    };
+    input.addEventListener("pointerdown", (e) => { e.stopPropagation(); startTyping(); });
+    compose.querySelector(".dc-send").addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); });
+    compose.querySelector(".dc-send").addEventListener("click", (e) => { e.preventDefault(); send(); });
+    input.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); release(); } });
+    // Losing focus for good (alt-tab, clicking another window) ends typing.
+    input.addEventListener("blur", () => setTimeout(() => {
+      if (typing && !sending && !(document.hasFocus() && document.activeElement === input)) release();
+    }, 200));
+    // Touching anything else on the deck ends typing first, so a key button
+    // sends its keys to the game rather than this box.
+    const outside = (e) => { if (typing && !compose.contains(e.target)) release(); };
+    document.addEventListener("pointerdown", outside, true);
+    compose.addEventListener("submit", (e) => { e.preventDefault(); send(); });
+
+    async function send() {
+      const text = input.value.trim();
+      if (!text || sending || !hub.chat) return;
+      sending = true;
+      compose.classList.add("sending");
+      say(`Sending to ${hub.chat.voice ? "🔊" : "#"}${hub.chat.name}…`, "busy");
+      try {
+        await hub.send(text);
+        input.value = "";
+        say("Sent", "ok");
+      } catch (e) {
+        say(String(e?.message ?? e), "err");
+      } finally {
+        sending = false;
+        compose.classList.remove("sending");
+        release();
+      }
+    }
+
+    // ---- everything else
+    main.addEventListener("pointerdown", (e) => {
+      const tab = e.target.closest(".dc-tab");
+      if (!tab) return;
+      e.preventDefault();
+      hub.select(tab.dataset.id);
+    });
 
     const waiting = (title, sub, button) => {
-      host.innerHTML = `<div class="dc-wait"><div class="dc-logo">🎧</div><b>${esc(title)}</b>
+      const next = `<div class="dc-wait"><div class="dc-logo">🎧</div><b>${esc(title)}</b>
         ${sub ? `<span>${esc(sub)}</span>` : ""}${button ? `<button class="dc-connect">${esc(button)}</button>` : ""}</div>`;
-      lastChat = "";
-      host.querySelector(".dc-connect")?.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); hub.login(); });
+      compose.hidden = true;
+      if (next === lastMain) return;
+      main.innerHTML = lastMain = next;
+      main.querySelector(".dc-connect")?.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); hub.login(); });
     };
 
     const render = () => {
       const s = hub.status;
-      if (s.state === "needs-login") return waiting("Connect TouchDeck to Discord", s.error ? `Last try: ${s.error}` : "Tap Connect, then approve it in the Discord window.", "Connect");
+      if (s.state === "needs-login") return waiting("Connect 2ndScreen to Discord", s.error ? `Last try: ${s.error}` : "Tap Connect, then approve it in the Discord window.", "Connect");
       if (s.state !== "ready") {
         const [t, sub] = DISCORD_WAIT[s.state] ?? ["Discord", ""];
         return waiting(t, s.error && s.state !== "connecting" ? s.error : sub);
       }
-      if (!hub.channel && !hub.chat) return waiting("Not in a voice channel", "Join one and it shows up here.");
+      if (!hub.channel && !hub.chat) return waiting("Not in a voice channel", o.chat ? "Join one, or add text channels to this widget in Settings." : "Join one and it shows up here.");
 
       const now = Date.now();
       const members = [...hub.members.values()].sort((a, b) =>
@@ -574,11 +660,20 @@ const discord = {
         : "";
       const parts = [head, hub.channel ? `<div class="dc-people">${people || `<span class="dc-empty">Nobody else is here.</span>`}</div>` : ""];
 
-      if (o.chat && hub.chat) {
+      const chat = o.chat ? hub.chat : null;
+      if (chat) {
+        // Tabs to flip between chats (only when there's more than one).
+        const label = (c) => `${c.voice ? "🔊" : "#"}${esc(c.name)}`;
+        if (hub.chats.length > 1) {
+          parts.push(`<div class="dc-tabs">${hub.chats.map((c) => `<button class="dc-tab${c.id === chat.id ? " on" : ""}" data-id="${esc(c.id)}">
+            <span class="dc-tname">${label(c)}</span>${c.guild && !c.voice ? `<small>${esc(c.guild)}</small>` : ""}${c.unread ? `<i>${c.unread > 99 ? "99+" : c.unread}</i>` : ""}</button>`).join("")}</div>`);
+        } else if (!chat.voice) {
+          parts.push(`<div class="dc-chat-title">${label(chat)}${chat.guild ? ` <small>${esc(chat.guild)}</small>` : ""}</div>`);
+        }
         // Newest last; the list is laid out bottom-up (column-reverse) so it stays pinned to the latest.
         const rows = [
           ...hub.messages.map((m) => ({ at: Date.parse(m.timestamp) || 0, m })),
-          ...hub.activity.map((a) => ({ at: a.at, a })),
+          ...(chat.voice ? hub.activity : []).map((a) => ({ at: a.at, a })),
         ].sort((x, y) => x.at - y.at);
         let prev = null;
         const html = rows.map(({ m, a, at }) => {
@@ -594,17 +689,25 @@ const discord = {
             <div class="dc-body">${same ? "" : `<div class="dc-meta"><b style="${m.author_color ? `color:${esc(m.author_color)}` : ""}">${esc(who)}</b><time>${clockTime(m.timestamp)}</time></div>`}
               <div class="dc-text">${messageHtml(m)}${m.edited_timestamp ? ` <small>(edited)</small>` : ""}</div>${files}${extra}</div></div>`;
         }).reverse().join("");
-        const title = hub.chat.id !== hub.channel?.id ? `<div class="dc-chat-title"># ${esc(hub.chat.name)}</div>` : "";
-        parts.push(`${title}<div class="dc-chat">${html || `<div class="dc-empty">No messages yet.</div>`}</div>`);
+        const empty = chat.error ? `Couldn't open this channel: ${esc(chat.error)}` : "No messages yet.";
+        parts.push(`<div class="dc-chat">${html || `<div class="dc-empty">${empty}</div>`}</div>`);
       }
+      compose.hidden = !(chat && o.compose);
+      if (chat) input.placeholder = `Message ${chat.voice ? "🔊" : "#"}${chat.name}${chat.guild && !chat.voice ? ` (${chat.guild})` : ""}`;
       const next = parts.join("");
-      if (next !== lastChat) { host.innerHTML = next; lastChat = next; }
+      if (next !== lastMain) { main.innerHTML = next; lastMain = next; }
     };
     const nameOf = (vs) => vs?.nick || vs?.user?.global_name || vs?.user?.username || "Someone";
 
     render();
     const stop = hub.watch(render);
-    return { destroy: stop };
+    return {
+      destroy() {
+        stop();
+        document.removeEventListener("pointerdown", outside, true);
+        if (typing) { sending = false; release(); }
+      },
+    };
   },
 };
 

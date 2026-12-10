@@ -1,0 +1,171 @@
+/* Pond for the Settings window: the deck's dusk gradient behind a frosted
+   sidebar, charcoal cards with big radii, book-serif headings, pill buttons,
+   lavender for "selected", lime for "on" / good news, soft orange for
+   warnings. The button preview uses the deck's Pond tiles (charcoal tinted
+   by the button colour, icon top-left, serif label bottom-left), so what you
+   edit looks like what the deck shows. Linked from settings.html; active when
+   config.json's theme is "pond" (settings.js sets data-theme). */
+:root[data-theme="pond"] {
+  --bg: #1c2233;
+  --panel: #1e1e1e;
+  --panel2: #262626;
+  --line: #2c2c2c;
+  --line2: #3a3a3a;
+  --text: #f4f2ee;
+  --muted: #9a9a9a;
+  --soft: #c8c6c2;
+  --accent: #d4ccf5;          /* lavender */
+  --accent-fg: #262038;
+  --ok: #b6f04a;              /* lime */
+  --bad: #ffa36c;             /* soft orange */
+  --warn: #ffc47a;
+  --leaf: #1f3a1a;
+  --font: "Manrope", "Figtree", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Newsreader", "Source Serif 4", "Sitka Heading", "Sitka Text", Georgia, serif;
+  --field-bg: rgb(0 0 0 / .26);
+  --card-shadow: 0 14px 36px rgb(0 0 0 / .25);
+  --glass: linear-gradient(180deg, rgb(255 255 255 / .06), rgb(255 255 255 / .02)), rgb(22 22 26 / .32);
+  --glass-border: 1px solid rgb(255 255 255 / .07);
+}
+
+:root[data-theme="pond"] :is(html, body) {
+  font-family: var(--font);
+  font-variant-numeric: lining-nums;
+  background: linear-gradient(180deg, #1c2233 0%, #263044 26%, #3b4252 50%, #5a4953 74%, #7a5450 91%, #694b52 100%) fixed;
+}
+
+/* ---- top bar: floats on the gradient ---- */
+:root[data-theme="pond"] .top { background: transparent; border-bottom: 0; padding: 16px 24px 10px; gap: 14px; }
+:root[data-theme="pond"] .brand { display: flex; align-items: baseline; gap: 10px; font-family: var(--font-display); font-weight: 400; font-size: 28px; letter-spacing: -.02em; }
+:root[data-theme="pond"] .brand-mark { display: none; }
+:root[data-theme="pond"] .brand-sub { font-family: var(--font); font-size: 14px; font-weight: 600; letter-spacing: .01em; color: var(--soft); }
+:root[data-theme="pond"] .dirty { color: var(--warn); }
+:root[data-theme="pond"] .dirty::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 8px rgb(255 196 122 / .6); vertical-align: 1px; }
+:root[data-theme="pond"] .banner { margin: 0 24px 8px; border: 1px solid #5a4418; border-radius: 18px; background: rgb(58 45 18 / .85); }
+
+/* ---- buttons: pills ---- */
+:root[data-theme="pond"] .btn { border-radius: 999px; padding: 8px 18px; background: rgb(30 30 30 / .78); border-color: #333; font-weight: 600; }
+:root[data-theme="pond"] .btn:hover:not(:disabled) { background: #2a2a2a; border-color: #4a4a4a; }
+:root[data-theme="pond"] .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+:root[data-theme="pond"] .btn.primary:hover:not(:disabled) { background: #e2dcfa; border-color: #e2dcfa; }
+:root[data-theme="pond"] .btn.ghost { background: transparent; border-color: rgb(255 255 255 / .14); }
+:root[data-theme="pond"] .btn.danger { color: var(--bad); }
+:root[data-theme="pond"] .btn.danger:hover:not(:disabled) { border-color: var(--bad); background: #2e1f17; }
+:root[data-theme="pond"] .btn.small { padding: 5px 13px; }
+:root[data-theme="pond"] .btn.icon { padding: 5px 10px; }
+:root[data-theme="pond"] kbd { border-color: rgb(38 32 56 / .35); }
+
+/* ---- sidebar: the deck's frosted widget panel ---- */
+:root[data-theme="pond"] .body { padding: 6px 0 0 16px; }
+:root[data-theme="pond"] .side {
+  width: 236px; margin-bottom: 16px; padding: 14px 10px; gap: 6px;
+  background: var(--glass); border: var(--glass-border); border-radius: 28px;
+  backdrop-filter: blur(28px) saturate(1.15); box-shadow: 0 20px 50px rgb(0 0 0 / .18);
+}
+:root[data-theme="pond"] .side button { border-radius: 18px; padding: 12px 14px; color: var(--soft); font-weight: 600; }
+:root[data-theme="pond"] .side button:hover { background: rgb(255 255 255 / .06); color: var(--text); }
+:root[data-theme="pond"] .side button.on { background: var(--accent); color: var(--accent-fg); }
+:root[data-theme="pond"] main { padding: 10px 28px 48px; }
+
+/* ---- headings: book serif ---- */
+:root[data-theme="pond"] h2 { font-family: var(--font-display); font-weight: 400; font-size: 34px; letter-spacing: -.02em; margin-bottom: 6px; }
+:root[data-theme="pond"] h3 { color: var(--soft); font-size: 12px; font-weight: 700; letter-spacing: .1em; }
+:root[data-theme="pond"] .card-title,
+:root[data-theme="pond"] .wcard-head b,
+:root[data-theme="pond"] .theme-meta b {
+  font-family: var(--font-display); font-weight: 400; font-size: 21px; letter-spacing: -.01em;
+  text-transform: none; color: var(--text);
+}
+:root[data-theme="pond"] .lead { color: var(--soft); font-size: 15px; }
+/* cards that title themselves with a bold line (Advanced) */
+:root[data-theme="pond"] :is(.card > b, .card > .row:first-child > b) { font-family: var(--font-display); font-weight: 400; font-size: 21px; letter-spacing: -.01em; }
+:root[data-theme="pond"] .card > b { display: block; margin-bottom: 4px; }
+
+/* ---- cards ---- */
+:root[data-theme="pond"] .card { background: var(--panel); border-color: var(--line); border-radius: 26px; padding: 20px 22px; box-shadow: var(--card-shadow); }
+:root[data-theme="pond"] .card + .card { margin-top: 16px; }
+:root[data-theme="pond"] .wcard { background: var(--panel); border-color: var(--line); border-radius: 26px; padding: 16px 20px; box-shadow: var(--card-shadow); margin-bottom: 14px; }
+:root[data-theme="pond"] .wnum { background: var(--accent); color: var(--accent-fg); width: 26px; height: 26px; }
+:root[data-theme="pond"] .step { background: #191919; border-color: #303030; border-radius: 18px; }
+
+/* ---- form controls ---- */
+:root[data-theme="pond"] .flabel { color: var(--soft); letter-spacing: .06em; }
+:root[data-theme="pond"] :is(input[type=text], input[type=number], input[type=password], input:not([type]), select, textarea, input[type=color]) {
+  background: var(--field-bg); border-color: #353535; border-radius: 14px; padding: 9px 13px;
+}
+:root[data-theme="pond"] input[type=color] { padding: 3px; }
+:root[data-theme="pond"] input[type=number] { width: 150px; }
+:root[data-theme="pond"] :is(input, select, textarea):focus { outline: 2px solid var(--accent); }
+:root[data-theme="pond"] .check input { accent-color: var(--ok); }
+:root[data-theme="pond"] input[type=range] { accent-color: var(--accent); }
+:root[data-theme="pond"] .seg { border-color: #353535; border-radius: 999px; padding: 3px; gap: 2px; background: var(--field-bg); }
+:root[data-theme="pond"] .seg button { border-radius: 999px; color: var(--soft); }
+:root[data-theme="pond"] .seg button.on { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+
+/* ---- page tabs: like the deck's ---- */
+:root[data-theme="pond"] .ptab { font-family: var(--font-display); font-weight: 400; font-size: 17px; padding: 6px 18px; background: rgb(30 30 30 / .78); border-color: #333; color: #d6d3cf; }
+:root[data-theme="pond"] .ptab.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+:root[data-theme="pond"] .ptab.drop-over { background: var(--bad); color: #3a1c0c; border-color: var(--bad); }
+
+/* ---- button preview: the deck's Pond tiles ---- */
+:root[data-theme="pond"] .preview { background: rgb(0 0 0 / .18); border: var(--glass-border); border-radius: 26px; padding: 14px; gap: 12px; }
+:root[data-theme="pond"] .pv {
+  background:
+    linear-gradient(150deg, color-mix(in srgb, var(--c) 38%, transparent) 0%, transparent 58%),
+    linear-gradient(180deg, rgb(255 255 255 / .035), transparent),
+    #1e1e1e;
+  border: 1px solid rgb(255 255 255 / .06); border-radius: 18px; box-shadow: 0 8px 20px rgb(0 0 0 / .26);
+  align-items: flex-start; justify-content: space-between; padding: 10% 10% 9%; gap: 0; color: var(--text);
+}
+:root[data-theme="pond"] .pv .l { font-family: var(--font-display); font-weight: 400; font-size: clamp(11px, 13cqmin, 18px); text-align: left; max-width: 100%; }
+:root[data-theme="pond"] .pv .t { left: auto; right: 10px; top: 8px; font-family: var(--font); opacity: .5; }
+:root[data-theme="pond"] .pv .i img { width: 32cqmin; height: 32cqmin; }
+:root[data-theme="pond"] .pv.nolabel { align-items: center; justify-content: center; }
+:root[data-theme="pond"] .pv.fill { background: var(--img) center / cover no-repeat, #1e1e1e; justify-content: flex-end; }
+:root[data-theme="pond"] .pv.fill .l { background: rgb(16 16 18 / .7); border-radius: 8px; }
+:root[data-theme="pond"] .pv.empty { background: transparent; box-shadow: none; border: 1px dashed rgb(255 255 255 / .16); color: rgb(255 255 255 / .28); align-items: center; justify-content: center; }
+:root[data-theme="pond"] .pv.sel { outline: 2px solid var(--accent); outline-offset: 3px; }
+:root[data-theme="pond"] .icon-preview {
+  border-radius: 20px; border: 1px solid rgb(255 255 255 / .06);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--c) 38%, transparent) 0%, transparent 58%), #1e1e1e;
+}
+:root[data-theme="pond"] .swatches button { border-radius: 50%; }
+:root[data-theme="pond"] .swatches button.on { border-color: var(--accent); }
+:root[data-theme="pond"] .emojis button { border-radius: 10px; }
+:root[data-theme="pond"] .drop-over { outline-color: var(--accent) !important; }
+:root[data-theme="pond"] .drop-overlay { background: rgb(28 34 51 / .7); }
+:root[data-theme="pond"] .drop-overlay div { border-radius: 28px; font-family: var(--font-display); font-weight: 400; font-size: 22px; }
+:root[data-theme="pond"] .keyinput .rec.on { background: #4a2a18; border-color: var(--bad); }
+:root[data-theme="pond"] .warn { color: var(--warn); }
+
+/* ---- layout page ---- */
+:root[data-theme="pond"] .theme-card { background: var(--panel); border-color: var(--line); border-radius: 26px; box-shadow: var(--card-shadow); }
+:root[data-theme="pond"] .theme-card.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), var(--card-shadow); }
+:root[data-theme="pond"] .tag { background: var(--leaf); color: var(--ok); border-radius: 999px; padding: 2px 9px; }
+:root[data-theme="pond"] .mini { background: rgb(0 0 0 / .18); border: var(--glass-border); border-radius: 20px; }
+:root[data-theme="pond"] .mini .mw { background: repeating-linear-gradient(135deg, rgb(255 255 255 / .07) 0 8px, rgb(255 255 255 / .04) 8px 16px); border-radius: 12px; color: var(--soft); }
+:root[data-theme="pond"] .mini .mg i { background: #1e1e1e; border: 1px solid rgb(255 255 255 / .08); border-radius: 6px; }
+
+/* ---- profiles & widgets ---- */
+:root[data-theme="pond"] .pitem { background: var(--panel); border-color: var(--line); border-radius: 20px; padding: 12px 14px; }
+:root[data-theme="pond"] .pitem.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+:root[data-theme="pond"] .pitem.on small { color: rgb(38 32 56 / .7); }
+:root[data-theme="pond"] .pitem.on .tag { background: rgb(38 32 56 / .14); color: var(--accent-fg); }
+:root[data-theme="pond"] .chip { background: #262626; border-color: #3a3a3a; }
+:root[data-theme="pond"] .chip button:hover { background: #3a3a3a; }
+:root[data-theme="pond"] .steps a { color: var(--accent); }
+:root[data-theme="pond"] .steps code { background: #2a2a2a; border-radius: 6px; }
+:root[data-theme="pond"] .dch-row { background: var(--field-bg); border-color: #333; border-radius: 14px; }
+:root[data-theme="pond"] .dch-row b { font-family: var(--font-display); font-weight: 400; font-size: 16px; }
+:root[data-theme="pond"] .update-row { border-color: var(--ok); border-radius: 18px; background: rgb(31 58 26 / .45); }
+:root[data-theme="pond"] .obsstat.ok { color: var(--ok); }
+
+/* ---- toast: charcoal pill with a coloured dot ---- */
+:root[data-theme="pond"] #toast { background: #1e1e1e; border: 1px solid #333; border-radius: 20px; padding: 12px 18px 12px 40px; box-shadow: 0 16px 40px rgb(0 0 0 / .35); }
+:root[data-theme="pond"] #toast::before { content: ""; position: absolute; left: 16px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--ok); }
+:root[data-theme="pond"] #toast.err::before { background: var(--bad); }
+
+/* scrollbars that disappear into the gradient */
+:root[data-theme="pond"] ::-webkit-scrollbar { width: 12px; height: 12px; }
+:root[data-theme="pond"] ::-webkit-scrollbar-thumb { background: rgb(255 255 255 / .14); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
+:root[data-theme="pond"] ::-webkit-scrollbar-track { background: transparent; }

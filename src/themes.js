@@ -6,7 +6,7 @@ export const THEMES = [
   {
     id: "default",
     name: "Default",
-    description: "The original TouchDeck look: bold coloured buttons on near-black.",
+    description: "The original 2ndScreen look: bold coloured buttons on near-black.",
     preview: {
       bg: "#0d0e12", panel: "#15161c", line: "#262833", text: "#f3f4f7", muted: "#8a8e9b",
       key: "linear-gradient(180deg, rgb(255 255 255 / .16), transparent 55%), #5865F2",

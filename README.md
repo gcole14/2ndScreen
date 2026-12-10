@@ -1,11 +1,22 @@
-# TouchDeck
+# 2ndScreen
 
 A full-screen macro pad for a touchscreen second monitor. Tapping it **never
 takes focus from your game**: the window is a Win32 "no-activate" tool window,
 so the game stays in the foreground and receives the keystrokes the deck sends.
 
-Run `TouchDeck.exe`. It covers the first non-primary display, stays on top, and
-has a tray icon (Edit buttons / Reload & re-place / Quit).
+Install it with `2ndScreen_<version>_x64-setup.exe` from the
+[Releases page](https://github.com/gcole14/SecondScreen/releases) (per-user,
+no admin prompt). It covers the first non-primary display, stays on top, and
+has a tray icon (Edit buttons / Reload & re-place / Quit). The installed copy
+starts with Windows; turn that off in Settings → Advanced.
+
+**Updates.** 2ndScreen checks for a new release shortly after it starts and
+every few hours after that. When one is out, a banner on the deck says
+"2ndScreen x.y.z is ready". Tap **Update & restart**: it downloads the
+installer, checks its signature, closes, installs, and reopens by itself
+(a small progress window shows on your main screen). **Later** hides the
+banner for four hours. Nothing installs unless you tap it. Settings →
+Advanced shows your version, and has **Check for updates**.
 
 ## Settings
 
@@ -25,7 +36,7 @@ there. Press **Save** (Ctrl+S) and the deck updates immediately.
   selected button. Dropping onto an empty slot creates a button. **Show as**
   picks *Icon* (centered above the label) or *Fill button* (covers the whole
   button). Untick **Show the label** for an icon-only button. Images are
-  copied into `%APPDATA%\com.local.touchdeck\icons`, so the original file can
+  copied into `%APPDATA%\com.local.2ndscreen\icons`, so the original file can
   be moved or deleted.
 - **Themes (Layout tab):** *Default* is the original look. *Pond* is a calm
   dusk theme: book-serif type, charcoal launcher tiles (icon top-left, label
@@ -64,8 +75,12 @@ to move or swap it, or onto a page tab to move it to that page. Tap a button to
 open it in Settings. Tap **Done** when you're finished. Arrange mode also turns
 itself off after 45 seconds without a touch. Changes save immediately.
 
-Everything lives in `%APPDATA%\com.local.touchdeck\config.json`. Hand edits
+Everything lives in `%APPDATA%\com.local.2ndscreen\config.json`. Hand edits
 work too, and the deck reloads when the file changes.
+
+2ndScreen used to be called TouchDeck. On its first start it copies your
+config, custom icons and Discord sign-in from the old
+`%APPDATA%\com.local.touchdeck` folder, and leaves that folder alone.
 
 ## Widgets
 
@@ -75,7 +90,7 @@ work too, and the deck reloads when the file changes.
 | `forecast` | The next hours and the next 7 days with a temperature-range bar per day. Options: `hours`, `days`. |
 | `clock` | Big clock and date. |
 | `weather` | Current conditions, today's high/low, wind, humidity, rain chance, sunrise/sunset and the next few hours, from Open-Meteo (free, no account). Option: `hours`. Refreshes every 10 minutes. The weather widgets share one fetch and `widgets.location` (`place`, `latitude`, `longitude`, `fahrenheit`; defaults to American Fork, UT). |
-| `discord` | Your current Discord voice channel: everyone in it (a ring lights up while they talk, a glow when they've just joined, mute/deafen badges) and the channel's text chat, live, with join/leave lines. Option `channel`: a text channel ID to show instead of the voice channel's own chat; `chat: false` hides the chat. Needs the Discord setup below. |
+| `discord` | Your current Discord voice channel: everyone in it (a ring lights up while they talk, a glow when they've just joined, mute/deafen badges) and chat, live, with join/leave lines. Option `channels`: text channels to show as well, e.g. `#general` in several servers (`[{ "id": "…", "name": "general", "guild": "My Server" }]`; Settings has a server/channel picker). Tabs above the chat flip between them, with unread counts. `chat: false` hides the chat; `compose: false` hides the message box. Needs the Discord setup below. |
 | `league` | League of Legends live match: game clock, team kills, your champion/KDA/CS/gold/kill participation/vision, dragon and baron respawn timers with each team's drakes, grubs, heralds and barons, inhibitor timers (Summoner's Rift only), both teams with levels, KDA, CS, items, item-gold lead and respawn countdowns. Data comes from the game's local Live Client Data API (`https://127.0.0.1:2999`), which only answers once a match has loaded. Champion and item art comes from Riot's Data Dragon CDN. Respawn durations are options, in case a patch changes them. |
 
 ```jsonc
@@ -102,8 +117,24 @@ which Discord only opens to an app you register yourself:
 4. Tap **Connect** on the deck's Discord page and click **Authorize** in Discord.
 
 The token is kept in `discord-token.json` next to config.json and refreshed
-automatically. TouchDeck only connects while a Discord widget is in use, and
-only reads (scopes `rpc` and `messages.read`). Preview without Discord:
+automatically. 2ndScreen only connects while a Discord widget is in use
+(scopes `rpc` and `messages.read`).
+
+**Sending messages.** Tap the message box under the chat and type on your
+keyboard. While the box is active the deck takes keyboard focus (it normally
+never does), so your game stops getting keys until you press **Enter** to
+send, **Esc**, or touch anything else on the deck.
+
+Discord's local API can read chat but can't post, so on Enter 2ndScreen asks
+Discord to open that channel, brings Discord to the front for about half a
+second, types the message and presses Enter **as you**, then puts your game
+back in front and returns Discord to how it was (minimized, or closed to the
+tray). It checks that Discord is in front before every keystroke batch, so a
+message is never typed into the game; if Discord doesn't come forward, the
+message stays in the box and the deck says why. Keep games in borderless
+mode for this (exclusive fullscreen may minimize when Discord appears). If
+the message ends in a half-finished `:emoji` or `@mention`, Discord's
+autocomplete may take the Enter instead of sending. Preview without Discord:
 `tools/deck-harness.html?discord=1` (mock data from `tools/discord-mock.json`).
 
 New widget types go in `src/widgets.js`. Each one declares `title`,
@@ -177,7 +208,7 @@ config are placeholders. Change them to match your OBS.
 - Keep games in **Borderless / Windowed Fullscreen**. Exclusive fullscreen can
   minimize when another monitor redraws.
 - Windows blocks keystrokes into apps running **as administrator** unless
-  TouchDeck runs as administrator too. The deck shows an error when that
+  2ndScreen runs as administrator too. The deck shows an error when that
   happens.
 - Apps you launch from the deck may open behind your game, because Windows
   won't let a background app steal focus.
@@ -191,13 +222,55 @@ npm install
 npm run tauri build -- --no-bundle
 ```
 
-`src-tauri/.cargo/config.toml` sends build output to a short path, because this
-project's folder path is long enough to break the MSVC linker. If you move the
-project, you can delete that file.
+That builds `src-tauri/target/release/2ndScreen.exe`, for trying changes
+locally. It doesn't check for updates (only signed release builds do).
 
-The installed copy that auto-starts is
-`%LOCALAPPDATA%\Programs\TouchDeck\TouchDeck.exe`. After rebuilding, quit
-TouchDeck from the tray and copy the new exe over it.
+If the MSVC linker fails with a path-length error, point Cargo at a short
+output folder in `src-tauri/.cargo/config.toml`:
+`[build]` / `target-dir = "C:/tdbuild"`.
+
+### Releasing updates
+
+Releases are built and signed by GitHub Actions
+(`.github/workflows/release.yml`) and published on the repo's Releases page
+with `latest.json`, which is what running copies read
+(`plugins.updater.endpoints` in `tauri.conf.json`). The repo has to stay
+public for that URL to work without a login.
+
+**One-time setup: a signing key.** Updates are only installed if they're
+signed with your key, so a tampered download is refused.
+
+```powershell
+npx tauri signer generate -w "$env:USERPROFILE\.tauri\2ndscreen.key"
+```
+
+Pick a password when asked. Then:
+
+1. Put the contents of `2ndscreen.key.pub` in `tauri.conf.json` →
+   `plugins.updater.pubkey`, and commit it. (The public half is safe to
+   publish.)
+2. Add the private key and password as repository secrets:
+   ```powershell
+   Get-Content "$env:USERPROFILE\.tauri\2ndscreen.key" -Raw | gh secret set TAURI_SIGNING_PRIVATE_KEY
+   gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+   ```
+3. Back up `2ndscreen.key` and its password somewhere safe, and never commit
+   them. If they're lost, installed copies can't accept updates any more;
+   everyone would have to reinstall by hand from a release signed with a new
+   key.
+
+**Each release:**
+
+```powershell
+npm run release -- 0.2.0      # sets the version everywhere, commits, tags v0.2.0
+git push origin HEAD v0.2.0   # GitHub builds, signs and publishes it
+```
+
+Versions must go up: copies only offer an update when the release's version
+is higher than their own. The workflow refuses a tag that doesn't match the
+version in `tauri.conf.json`. About 10–15 minutes after the push, the release
+appears and running copies show the banner at their next check (within six
+hours, or right away from Settings → Advanced → Check for updates).
 
 Test tools:
 
@@ -206,7 +279,9 @@ Test tools:
 - `tools/key-sink.ps1` is a stand-in "game" window that logs the keys it
   receives. It takes focus, so don't run it while you're playing.
 - `tools/league-mock.json` is sample match data. Set
-  `TOUCHDECK_LEAGUE_MOCK=<path>` before starting TouchDeck to use it instead
+  `SECONDSCREEN_LEAGUE_MOCK=<path>` before starting 2ndScreen to use it instead
   of the live game.
+- `tools/deck-harness.html?update=1` shows the update banner (`?update=fail`
+  shows a failed install).
 - `tools/settings-harness.html` loads the settings UI in a normal browser with
   the Tauri backend stubbed out. Serve the project folder over HTTP to use it.

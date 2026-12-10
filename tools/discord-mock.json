@@ -17,5 +17,14 @@
       { "id": "7", "content": "", "attachments": [{ "filename": "build.txt", "content_type": "text/plain" }], "author": { "id": "100000000000000004", "username": "jules" }, "nick": "Jules", "author_color": "#1abc9c", "timestamp": "2026-12-10T08:55:00Z" }
     ]
   },
-  "guild": { "id": "800", "name": "Friday Night Crew" }
+  "guild": { "id": "800", "name": "Friday Night Crew" },
+  "textChannels": {
+    "901": { "id": "901", "name": "general", "guild_id": "801", "messages": [
+      { "id": "a1", "content": "patch notes are out, they nerfed my main again", "author": { "id": "100000000000000005", "username": "rook" }, "nick": "Rook", "author_color": "#e67e22", "timestamp": "2026-12-10T07:58:00Z" },
+      { "id": "a2", "content": "rip", "author": { "id": "100000000000000002", "username": "maya" }, "nick": "Maya", "timestamp": "2026-12-10T08:02:00Z" }
+    ] },
+    "902": { "id": "902", "name": "general", "guild_id": "802", "messages": [
+      { "id": "b1", "content": "raid at 8 on saturday, who's in?", "author": { "id": "100000000000000006", "username": "sable" }, "nick": "Sable", "author_color": "#3498db", "timestamp": "2026-12-10T06:30:00Z" }
+    ] }
+  }
 }

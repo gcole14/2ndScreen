@@ -99,7 +99,7 @@ export function createObs(invoke, onChange = () => {}, watchedInputs = () => [])
     call(requestType, requestData) {
       if (!this.connected) {
         const hint = this.settings?.enabled === false
-          ? "OBS control is turned off in TouchDeck settings."
+          ? "OBS control is turned off in 2ndScreen settings."
           : this.settings?.serverEnabledInObs === false
             ? "Turn it on in OBS: Tools → WebSocket Server Settings → Enable WebSocket server."
             : "Is OBS running?";

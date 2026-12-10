@@ -1,4 +1,4 @@
-// TouchDeck settings window: edits config.json. Saving writes the file and
+// 2ndScreen settings window: edits config.json. Saving writes the file and
 // the deck reloads it immediately.
 
 import { WIDGETS, LOCATION_FIELDS, WEATHER_DEFAULTS } from "./widgets.js";
@@ -7,6 +7,7 @@ import { createObs } from "./obs.js";
 import { enableDrag } from "./drag.js";
 import { iconUrl, renderIcon } from "./icons.js";
 import { THEMES } from "./themes.js";
+import { chatChannels } from "./discord.js";
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -144,7 +145,16 @@ async function save() {
 }
 
 // ------------------------------------------------------------------ render
+/** Settings wears the deck's theme; picking a theme card previews it here too. */
+function applyTheme() {
+  const t = THEMES.some((x) => x.id === cfg?.theme) && cfg.theme !== "default" ? cfg.theme : null;
+  if (t) document.documentElement.dataset.theme = t;
+  else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem("theme", t ?? ""); } catch { /* ignore */ }
+}
+
 function render() {
+  applyTheme();
   for (const b of document.querySelectorAll(".side button")) b.classList.toggle("on", b.dataset.section === section);
   const main = $("main");
   const scroll = main.scrollTop;
@@ -782,6 +792,92 @@ function renderLayout() {
 }
 
 // ================================================================== WIDGETS / PROFILES
+// The Discord widget's chat channels: pick a server and one of its text
+// channels (#general is preselected), or paste a channel ID. Names are saved
+// alongside the ID so the deck and this list can label them before Discord
+// answers.
+let dcGuilds = null;            // [{ id, name }] once Discord has listed them
+const dcGuildChannels = new Map(); // guild id -> [{ id, name }]
+const dcRpc = (cmd, args = {}) => invoke("discord_rpc", { cmd, args, evt: null });
+
+function discordChannelsEditor(w) {
+  const list = () => chatChannels(w).map((c) => ({ ...c }));
+  const commit = (next) => {
+    delete w.channel; // the older single-channel option
+    if (next.length) w.channels = next; else delete w.channels;
+    touch(true);
+  };
+  const add = (c) => {
+    const next = list();
+    if (next.some((x) => x.id === c.id)) return toast("That channel is already in the list.");
+    next.push(c);
+    commit(next);
+  };
+  const move = (i, d) => { const n = list(), j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; commit(n); };
+  const rows = list().map((c, i) => h("div", { class: "dch-row" },
+    h("b", {}, `# ${c.name ?? c.id}`),
+    h("small", { class: "subtle grow" }, c.guild ?? (c.name ? "" : "channel ID")),
+    h("button", { class: "btn icon", title: "Move up", onclick: () => move(i, -1) }, "↑"),
+    h("button", { class: "btn icon", title: "Move down", onclick: () => move(i, 1) }, "↓"),
+    h("button", { class: "btn icon danger", title: "Remove", onclick: () => { const n = list(); n.splice(i, 1); commit(n); } }, "✕")));
+
+  const pickGeneral = (chans) => chans.find((c) => c.name === "general") ?? chans.find((c) => /general/i.test(c.name)) ?? chans[0];
+  const chanSel = h("select", { disabled: true }, h("option", { value: "" }, "Channel"));
+  const addBtn = h("button", { class: "btn small", disabled: true, onclick: () => {
+    const g = dcGuilds?.find((x) => x.id === guildSel.value);
+    const c = g && dcGuildChannels.get(g.id)?.find((x) => x.id === chanSel.value);
+    if (c) add({ id: c.id, name: c.name, guild: g.name });
+  } }, "Add");
+  const guildSel = h("select", { disabled: true, onchange: async () => {
+    const gid = guildSel.value;
+    chanSel.replaceChildren(h("option", { value: "" }, gid ? "Loading…" : "Channel"));
+    chanSel.disabled = addBtn.disabled = true;
+    if (!gid) return;
+    let chans = dcGuildChannels.get(gid);
+    if (!chans) {
+      try {
+        // 0 = text channel, 5 = announcement channel
+        chans = ((await dcRpc("GET_CHANNELS", { guild_id: gid }))?.channels ?? [])
+          .filter((c) => c.type === 0 || c.type === 5)
+          .sort((a, b) => a.name.localeCompare(b.name));
+        dcGuildChannels.set(gid, chans);
+      } catch (e) {
+        chanSel.replaceChildren(h("option", { value: "" }, "Couldn't list channels"));
+        return toast(`Discord couldn't list that server's channels: ${e}`, true);
+      }
+    }
+    if (guildSel.value !== gid) return;
+    const def = pickGeneral(chans);
+    chanSel.replaceChildren(...chans.map((c) => h("option", { value: c.id, selected: c === def }, `# ${c.name}`)));
+    chanSel.disabled = addBtn.disabled = !chans.length;
+  } }, h("option", { value: "" }, "Loading your servers…"));
+  const fillGuilds = () => {
+    guildSel.replaceChildren(h("option", { value: "" }, "Pick a server…"), ...dcGuilds.map((g) => h("option", { value: g.id }, g.name)));
+    guildSel.disabled = false;
+  };
+  if (dcGuilds) fillGuilds();
+  else dcRpc("GET_GUILDS").then((r) => {
+    dcGuilds = (r?.guilds ?? []).map((g) => ({ id: g.id, name: g.name })).sort((a, b) => a.name.localeCompare(b.name));
+    if (guildSel.isConnected) fillGuilds();
+  }).catch(() => {
+    guildSel.replaceChildren(h("option", { value: "" }, "Connect Discord to pick from your servers"));
+  });
+
+  const idBox = h("input", { type: "text", placeholder: "…or paste a channel ID" });
+  const idAdd = h("button", { class: "btn small", onclick: () => {
+    const id = idBox.value.trim();
+    if (!/^\d{5,25}$/.test(id)) return toast("A channel ID is a long number. Turn on Developer Mode in Discord (Settings → Advanced), then right-click a channel → Copy Channel ID.", true);
+    add({ id });
+  } }, "Add ID");
+
+  return h("div", { class: "field dch" },
+    h("span", { class: "flabel" }, "Chat channels"),
+    rows.length ? h("div", { class: "dch-list" }, rows) : h("small", { class: "hint" }, "None yet. The chat shows your voice channel's own chat."),
+    h("div", { class: "row dch-add" }, guildSel, chanSel, addBtn),
+    h("div", { class: "row dch-add" }, idBox, idAdd),
+    h("small", { class: "hint" }, "On the deck, tabs above the chat flip between these; tabs you're not looking at count new messages. While you're in a voice channel, its own chat is the first tab."));
+}
+
 function renderWidgets() {
   const W = cfg.widgets;
   W.location ??= {};
@@ -802,6 +898,7 @@ function renderWidgets() {
       nums.length + texts.length > 0 ? h("div", { class: "three" },
         texts.map((f) => field(f.label, text(() => w[f.key], (v) => setOpt(w, f.key, v), { placeholder: String(T.defaults[f.key] ?? "") }))),
         nums.map((f) => field(f.label, num(() => w[f.key], (v) => setOpt(w, f.key, v), { placeholder: String(T.defaults[f.key] ?? "") })))) : null,
+      fs.some((f) => f.type === "discord-channels") && opts.chat !== false ? discordChannelsEditor(w) : null,
     ];
   };
 
@@ -842,7 +939,7 @@ function renderWidgets() {
     h("p", { class: "subtle" }, "The Discord widget talks to the Discord app on this PC. Discord only allows that for an app you make yourself, once:"),
     h("ol", { class: "steps" },
       h("li", {}, "Open ", h("a", { href: "#", onclick: (e) => { e.preventDefault(); invoke("launch", { target: "https://discord.com/developers/applications", args: null, cwd: null, focus: true }); } }, "discord.com/developers/applications"),
-        " and click New Application (call it TouchDeck)."),
+        " and click New Application (call it 2ndScreen)."),
       h("li", {}, "Under OAuth2, add the redirect ", h("code", {}, "http://localhost"), " and save."),
       h("li", {}, "Copy the Client ID and Client Secret (Reset Secret) into the boxes below, then Save."),
       h("li", {}, "Tap Connect on the deck's Discord page and click Authorize in Discord.")),
@@ -850,7 +947,7 @@ function renderWidgets() {
       field("Client ID", text(() => D.clientId, (v) => setD("clientId", v.trim()), { placeholder: "e.g. 1234567890123456789" })),
       field("Client secret", h("input", { type: "password", value: D.clientSecret ?? "", autocomplete: "off",
         oninput: (e) => { setD("clientSecret", e.target.value.trim()); touch(); } }))),
-    h("small", { class: "hint" }, "Stored in config.json on this PC. TouchDeck only reads your voice channel and its messages; it never posts."),
+    h("small", { class: "hint" }, "Stored in config.json on this PC. 2ndScreen reads your voice channel and the chats you pick. It only posts what you type into the widget's message box, by typing it into Discord for you."),
     h("div", { class: "row", style: { marginTop: "8px" } }, dcStatus, h("div", { class: "grow" }), dcConnect));
 
   // --- pinned top widget
@@ -972,12 +1069,66 @@ function renderProfiles(P) {
 }
 
 // ================================================================== ADVANCED
+// ---- version, updates and starting with Windows (src-tauri/src/update.rs)
+let appInfo = null;      // { version, updates, installed, pending }
+let updateMsg = "";      // last check / install result
+let updateBusy = false;
+let appInfoAsked = false;
+const refreshAppInfo = () => {
+  if (appInfoAsked) return;
+  appInfoAsked = true;
+  invoke("app_info").then((i) => { if (i) { appInfo = i; if (section === "advanced") render(); } }).catch(() => {});
+};
+listen("update-available", (e) => { if (appInfo) appInfo.pending = e.payload; if (section === "advanced") render(); });
+listen("update-progress", (e) => {
+  const { downloaded, total } = e.payload ?? {};
+  updateMsg = total ? `Downloading… ${Math.min(100, Math.round((downloaded / total) * 100))}%` : "Downloading…";
+  const el = $("update-msg");
+  if (el) el.textContent = updateMsg;
+});
+
+function updatesCard() {
+  if (!appInfo) return h("div", { class: "card", style: { maxWidth: "720px", marginBottom: "14px" } }, h("span", { class: "subtle" }, "…"));
+  const p = appInfo.pending;
+  const run = async (what) => {
+    updateBusy = true;
+    updateMsg = what === "check" ? "Checking…" : "Downloading…";
+    render();
+    try {
+      if (what === "check") {
+        const found = await invoke("update_check");
+        appInfo.pending = found;
+        updateMsg = found ? "" : `You're on the newest version (${appInfo.version}).`;
+      } else {
+        await invoke("update_install"); // 2ndScreen closes and the installer reopens it
+      }
+    } catch (e) {
+      updateMsg = String(e?.message ?? e);
+    }
+    updateBusy = false;
+    render();
+  };
+  return h("div", { class: "card", style: { maxWidth: "720px", marginBottom: "14px" } },
+    h("div", { class: "row" }, h("b", { class: "grow" }, `2ndScreen ${appInfo.version}`),
+      appInfo.updates ? h("button", { class: "btn small", disabled: updateBusy, onclick: () => run("check") }, "Check for updates") : null),
+    p ? h("div", { class: "row update-row" },
+      h("span", { class: "grow" }, h("b", {}, `Version ${p.version} is available.`), p.notes ? h("small", { class: "hint update-notes" }, p.notes) : null),
+      h("button", { class: "btn primary", disabled: updateBusy, onclick: () => run("install") }, "Update & restart")) : null,
+    h("small", { id: "update-msg", class: "hint" }, updateMsg || (appInfo.updates
+      ? "2ndScreen checks for a new version when it starts and every few hours, and shows a banner on the deck. Nothing installs until you tap Update & restart."
+      : "This build doesn't check for updates (it isn't a signed release build).")),
+    h("div", { style: { marginTop: "10px" } },
+      check(() => cfg.startWithWindows ?? appInfo.installed, (v) => (cfg.startWithWindows = v), "Start 2ndScreen with Windows")));
+}
+
 function renderAdvanced() {
   cfg.obs ??= { enabled: true };
   const O = cfg.obs;
   queueMicrotask(refreshObsStatus);
+  if (!appInfo) refreshAppInfo();
   return h("div", {},
     h("h2", {}, "Advanced"),
+    updatesCard(),
     h("div", { class: "card", style: { maxWidth: "720px" } },
       h("div", { class: "row" }, h("b", { class: "grow" }, "OBS connection"), h("span", { id: "obs-adv-status", class: "subtle" })),
       check(() => O.enabled !== false, (v) => (O.enabled = v), "Control OBS from the deck"),
@@ -987,7 +1138,7 @@ function renderAdvanced() {
           type: "password", value: O.password ?? "", placeholder: "read from OBS automatically",
           oninput: (e) => { setOpt(O, "password", e.target.value); touch(); },
         }))),
-      h("small", { class: "hint" }, "Leave these blank and TouchDeck reads them from OBS's own WebSocket settings. Turn the server on in OBS under Tools → WebSocket Server Settings.")),
+      h("small", { class: "hint" }, "Leave these blank and 2ndScreen reads them from OBS's own WebSocket settings. Turn the server on in OBS under Tools → WebSocket Server Settings.")),
     h("div", { class: "card", style: { maxWidth: "720px", marginTop: "14px" } },
       h("b", {}, "Config file"),
       h("p", { class: "subtle" }, "Everything here is stored in config.json. You can edit it by hand too, and the deck reloads when it changes."),

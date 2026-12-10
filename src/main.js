@@ -1,4 +1,4 @@
-// TouchDeck deck window: widget area + pages of buttons from config.json.
+// 2ndScreen deck window: widget area + pages of buttons from config.json.
 // Keystrokes are sent by the Rust side to the foreground window (your
 // game); this window never takes focus.
 
@@ -541,6 +541,54 @@ async function loadConfig() {
   profile = null;
   setProfile(same ?? defaultProfile());
 }
+
+// ---------------------------------------------------------------- updates
+// A banner when a newer 2ndScreen is out (see src-tauri/src/update.rs).
+// Nothing installs until it's tapped; then 2ndScreen closes, the installer
+// runs, and the new version opens by itself.
+const updateBar = document.createElement("div");
+updateBar.id = "update";
+updateBar.hidden = true;
+document.body.append(updateBar);
+let update = null;      // { version, current, notes }
+let updateLater = null; // { version, until }: "Later" was tapped
+let installing = false;
+
+function renderUpdate(msg = null, error = false) {
+  const later = updateLater && updateLater.version === update?.version && Date.now() < updateLater.until;
+  updateBar.hidden = !update || (later && !installing && !error);
+  if (updateBar.hidden) return;
+  updateBar.classList.toggle("err", error);
+  const text = msg ?? `2ndScreen ${update.version} is ready`;
+  updateBar.innerHTML = `<span class="up-icon">⬆</span><span class="up-text"></span>
+    ${installing ? "" : `<button class="up-go">${error ? "Try again" : "Update &amp; restart"}</button><button class="up-later">Later</button>`}`;
+  updateBar.querySelector(".up-text").textContent = text;
+}
+updateBar.addEventListener("pointerdown", async (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  e.preventDefault();
+  if (b.classList.contains("up-later")) {
+    updateLater = { version: update.version, until: Date.now() + 4 * 3600_000 };
+    return renderUpdate();
+  }
+  installing = true;
+  renderUpdate("Downloading the update…");
+  log(`update: installing ${update.version}`);
+  try {
+    await invoke("update_install");
+  } catch (err) {
+    installing = false;
+    renderUpdate(String(err?.message ?? err), true);
+  }
+});
+listen("update-available", (e) => { update = e.payload; if (!installing) renderUpdate(); });
+listen("update-progress", (e) => {
+  const { downloaded, total } = e.payload ?? {};
+  renderUpdate(total ? `Downloading the update… ${Math.min(100, Math.round((downloaded / total) * 100))}%` : "Downloading the update…");
+  if (total && downloaded >= total) renderUpdate("Installing… 2ndScreen will reopen in a moment");
+});
+invoke("app_info").then((i) => { if (i?.pending) { update = i.pending; renderUpdate(); } }).catch(() => {});
 
 // ---------------------------------------------------------------- boot
 function tickClock() {

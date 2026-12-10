@@ -28,7 +28,7 @@ src-tauri/target/
 src-tauri/gen/schemas/
 
 # Built app (copied here after each build)
-TouchDeck.exe
+2ndScreen.exe
 
 # Copy of a personal config.json and icons, used only by the local harnesses
 tools/userdata/

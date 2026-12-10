@@ -1,10 +1,11 @@
 {
-  "name": "touchdeck",
+  "name": "2ndscreen",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "release": "node tools/release.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

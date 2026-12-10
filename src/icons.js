@@ -1,8 +1,8 @@
-// Custom button images live in %APPDATA%\com.local.touchdeck\icons and are
+// Custom button images live in %APPDATA%\com.local.2ndscreen\icons and are
 // served by the app as http://tdicon.localhost/<name>.
 
 export function iconUrl(name) {
-  const base = window.__TOUCHDECK_ICON_BASE__ ?? "http://tdicon.localhost/";
+  const base = window.__2NDSCREEN_ICON_BASE__ ?? "http://tdicon.localhost/";
   return base + encodeURIComponent(name);
 }
 

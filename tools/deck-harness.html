@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>TouchDeck deck harness</title>
+  <title>2ndScreen deck harness</title>
   <link rel="stylesheet" href="../src/styles.css" />
   <link rel="stylesheet" href="../src/themes/pond.css" />
 </head>
@@ -44,7 +44,7 @@
     cfg.obs = { enabled: false };
     localStorage.setItem("page", q.get("page") ?? "");
     // custom icons are looked up next to the config file
-    window.__TOUCHDECK_ICON_BASE__ = new URL("./", new URL(q.get("config") ?? "./", location.href)).href;
+    window.__2NDSCREEN_ICON_BASE__ = new URL("./", new URL(q.get("config") ?? "./", location.href)).href;
     // ?discord=1 fakes a connected Discord (discord-mock.json); ?discord=needs-login etc. shows that state.
     const dq = q.get("discord");
     const dmock = dq ? await (await fetch("discord-mock.json")).json() : null;
@@ -52,7 +52,10 @@
     window.__emit = (ev, payload) => (handlers[ev] ?? []).forEach((h) => h({ payload }));
     if (dq) {
       cfg.widgets ??= { top: { type: "now" }, pages: [{ type: "forecast" }] };
-      cfg.widgets.pages = [{ type: "discord" }, ...(cfg.widgets.pages ?? []).filter((w) => w.type !== "discord")];
+      // ?channels=1 adds two text channels to flip between (tabs).
+      const dw = { type: "discord" };
+      if (q.get("channels")) dw.channels = [{ id: "901", name: "general", guild: "Rift Rats" }, { id: "902", name: "general", guild: "Weekend Raid" }];
+      cfg.widgets.pages = [dw, ...(cfg.widgets.pages ?? []).filter((w) => w.type !== "discord")];
       localStorage.setItem("swipe", "0");
     }
     window.__TAURI__ = {
@@ -61,9 +64,24 @@
           case "discord_status": return dq ? { state: dq === "1" ? "ready" : dq } : { state: "off" };
           case "discord_configure": case "discord_login": return null;
           case "discord_rpc":
+            if (a.cmd === "GET_CHANNEL" && dmock.textChannels?.[a.args.channel_id]) return structuredClone(dmock.textChannels[a.args.channel_id]);
             if (a.cmd === "GET_SELECTED_VOICE_CHANNEL" || a.cmd === "GET_CHANNEL") return structuredClone(dmock.channel);
-            if (a.cmd === "GET_GUILD") return dmock.guild;
+            if (a.cmd === "GET_GUILD") return { 801: { id: "801", name: "Rift Rats" }, 802: { id: "802", name: "Weekend Raid" } }[a.args.guild_id] ?? dmock.guild;
             return {};
+          // ?update=1 shows the "new version" banner; tapping it fakes a download (?update=fail: it fails)
+          case "app_info": return { version: "0.1.0", updates: true, installed: true, pending: q.get("update") ? { version: "0.2.0", current: "0.1.0" } : null };
+          case "update_install":
+            for (let d = 0; d <= 10; d += 2) { window.__emit("update-progress", { downloaded: d, total: 10 }); await new Promise((r) => setTimeout(r, 150)); }
+            if (q.get("update") === "fail") throw "The update failed: signature didn't match";
+            return new Promise(() => {}); // the real app exits here
+          case "deck_focus": return true;
+          case "discord_send": // echo it back as a new message, the way Discord would
+            await new Promise((r) => setTimeout(r, 400));
+            if (a.text === "fail") throw "Discord didn't stay in front, so nothing was sent.";
+            window.__emit("discord-event", { evt: "MESSAGE_CREATE", data: { channel_id: a.channelId, message: {
+              id: String(Date.now()), content: a.text, timestamp: new Date().toISOString(), nick: "Grant",
+              author: { id: "100000000000000001", username: "grant" } } } });
+            return null;
           case "get_config": return cfg;
           // ?fg=League%20of%20Legends.exe switches to that app's profile; league-mock.json feeds the League widget
           case "current_foreground": return q.get("fg") ? { exe: q.get("fg"), pid: 1, title: "" } : null;

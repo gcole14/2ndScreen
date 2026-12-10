@@ -3,12 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>TouchDeck Settings</title>
+  <title>2ndScreen Settings</title>
+  <!-- Same theme as the deck, applied before first paint (settings.js keeps it in step with config.json). -->
+  <script>try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
   <link rel="stylesheet" href="settings.css" />
+  <link rel="stylesheet" href="themes/pond-settings.css" />
 </head>
 <body>
   <header class="top">
-    <div class="brand">⚙️ TouchDeck Settings</div>
+    <div class="brand"><span class="brand-mark">⚙️</span>2ndScreen <span class="brand-sub">Settings</span></div>
     <div id="dirty" class="dirty" hidden>Unsaved changes</div>
     <div class="spacer"></div>
     <button id="revert" class="btn ghost" disabled>Revert</button>

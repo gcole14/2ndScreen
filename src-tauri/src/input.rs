@@ -193,3 +193,31 @@ pub fn type_text(text: &str) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// Type a line of text quickly: Unicode key events in small batches. For
+/// apps (like Discord) that read text from WM_CHAR rather than raw keys.
+pub fn type_text_fast(text: &str) -> Result<(), String> {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    for chunk in units.chunks(48) {
+        let events: Vec<INPUT> = chunk
+            .iter()
+            .flat_map(|&unit| {
+                [false, true].map(|up| INPUT {
+                    r#type: INPUT_KEYBOARD,
+                    Anonymous: INPUT_0 {
+                        ki: KEYBDINPUT {
+                            wVk: VIRTUAL_KEY(0),
+                            wScan: unit,
+                            dwFlags: KEYEVENTF_UNICODE | if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) },
+                            time: 0,
+                            dwExtraInfo: 0,
+                        },
+                    },
+                })
+            })
+            .collect();
+        send(&events)?;
+        thread::sleep(Duration::from_millis(6));
+    }
+    Ok(())
+}

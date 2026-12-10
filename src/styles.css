@@ -238,6 +238,7 @@ body.peeking #wpages { display: none; }
   background: var(--card-bg); border: var(--card-border); border-radius: var(--radius-card);
   --dc-talk: #3ba55d; --dc-join: #9b8cff;
 }
+.dc-main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .dc-wait { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; max-width: 85%; color: var(--muted); font-size: 16px; }
 .dc-wait b { color: var(--text); font-size: 21px; }
 .dc-logo { font-size: 44px; opacity: .8; }
@@ -260,6 +261,37 @@ body.peeking #wpages { display: none; }
 @keyframes dc-joined { 50% { box-shadow: 0 0 0 3px var(--dc-join), 0 0 18px rgb(155 140 255 / .6); } }
 .dc-empty { color: var(--muted); font-size: 14px; padding: 6px 0; }
 .dc-chat-title { color: var(--muted); font-size: 14px; font-weight: 700; }
+.dc-chat-title small { font-weight: 400; margin-left: 6px; }
+/* Tabs for flipping between chats (voice chat + the channels you added) */
+.dc-tabs { display: flex; gap: 6px; min-width: 0; flex-shrink: 0; }
+.dc-tab {
+  position: relative; flex: 0 1 auto; min-width: 0; max-width: 40%;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  padding: 7px 12px; border: 0; border-radius: 10px; cursor: pointer;
+  background: rgb(255 255 255 / .06); color: var(--muted); font: inherit; text-align: left;
+}
+.dc-tab.on { background: rgb(88 101 242 / .32); color: var(--text); }
+.dc-tname { font-size: 15px; font-weight: 700; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dc-tab small { font-size: 11px; opacity: .8; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dc-tab i {
+  position: absolute; top: -5px; right: -5px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+  background: #f23f43; color: #fff; font: 700 12px/20px system-ui, sans-serif; font-style: normal; text-align: center;
+}
+/* The message box: tapping it lets the deck take keyboard focus until you send */
+.dc-compose { position: relative; display: flex; gap: 8px; flex-shrink: 0; }
+.dc-compose[hidden] { display: none; }
+.dc-input {
+  flex: 1; min-width: 0; padding: 12px 14px; border-radius: 10px; font: inherit; font-size: 16px;
+  background: rgb(0 0 0 / .28); color: var(--text); border: 1px solid rgb(255 255 255 / .08); outline: none;
+  user-select: text; -webkit-user-select: text;
+}
+.dc-input::placeholder { color: var(--muted); }
+.dc-compose.typing .dc-input { border-color: #5865f2; box-shadow: 0 0 0 2px rgb(88 101 242 / .35); }
+.dc-send { flex-shrink: 0; width: 48px; border: 0; border-radius: 10px; background: #5865f2; color: #fff; font-size: 18px; cursor: pointer; }
+.dc-compose.sending { opacity: .6; pointer-events: none; }
+.dc-note { position: absolute; right: 60px; bottom: calc(100% + 4px); text-align: right; font-size: 13px; color: var(--muted); pointer-events: none; }
+.dc-note.ok { color: var(--dc-talk); }
+.dc-note.err { color: #f23f43; background: var(--card-bg); padding: 4px 8px; border-radius: 6px; max-width: 95%; }
 .dc-chat {
   flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column-reverse; gap: 2px;
   border-top: var(--card-border); padding-top: 10px;
@@ -489,6 +521,25 @@ body.is-dragging .key { animation: none; }
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 #toast.info { border-left-color: var(--ok); }
+
+/* "A new version is ready" banner (main.js → updates) */
+#update {
+  position: fixed; z-index: 50; left: 50%; top: 14px; transform: translateX(-50%);
+  max-width: min(900px, calc(100% - 32px));
+  display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px;
+  background: var(--toast-bg); border: var(--toast-border); border-radius: 999px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / .45); color: var(--text); font-size: 17px;
+  animation: up-in .35s ease-out;
+}
+#update[hidden] { display: none; }
+#update.err { border-color: var(--bad); }
+.up-icon { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--ok); color: #0d0e12; font-weight: 800; flex-shrink: 0; }
+#update.err .up-icon { background: var(--bad); }
+.up-text { flex: 1; min-width: 0; font-weight: 600; }
+#update button { border: 0; border-radius: 999px; padding: 12px 20px; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.up-go { background: var(--accent); color: var(--accent-fg); }
+.up-later { background: transparent; color: var(--muted); }
+@keyframes up-in { from { opacity: 0; transform: translate(-50%, -12px); } }
 
 .fatal {
   grid-column: 1 / -1;

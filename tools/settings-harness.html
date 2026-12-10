@@ -2,14 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>TouchDeck Settings (browser test harness)</title>
+  <title>2ndScreen Settings (browser test harness)</title>
   <link rel="stylesheet" href="../src/settings.css" />
+  <link rel="stylesheet" href="../src/themes/pond-settings.css" />
 </head>
 <body>
   <!-- Same markup as src/settings.html; Tauri APIs are stubbed below so the
        settings UI can be tested in a normal browser. -->
   <header class="top">
-    <div class="brand">⚙️ TouchDeck Settings</div>
+    <div class="brand"><span class="brand-mark">⚙️</span>2ndScreen <span class="brand-sub">Settings</span></div>
     <div id="dirty" class="dirty" hidden>Unsaved changes</div>
     <div class="spacer"></div>
     <button id="revert" class="btn ghost" disabled>Revert</button>
@@ -48,6 +49,14 @@
             case "obs_settings": return { enabled: false, port: 4455 };
             case "import_icon": return "test-icon.png";
             case "take_settings_selection": return window.__firstSel ?? null;
+            case "app_info": return { version: "0.1.0", updates: true, installed: true, pending: { version: "0.2.0", current: "0.1.0", notes: "Discord message box and channel tabs." } };
+            // Discord's server/channel lists for the Discord widget's channel picker
+            case "discord_rpc":
+              if (args.cmd === "GET_GUILDS") return { guilds: [{ id: "801", name: "Rift Rats" }, { id: "802", name: "Weekend Raid" }] };
+              if (args.cmd === "GET_CHANNELS") return { channels: [
+                { id: args.args.guild_id + "1", name: "announcements", type: 5 }, { id: args.args.guild_id + "2", name: "general", type: 0 },
+                { id: args.args.guild_id + "3", name: "Lobby", type: 2 }, { id: args.args.guild_id + "4", name: "memes", type: 0 }] };
+              return null;
             default: return null;
           }
         },
@@ -57,7 +66,7 @@
       window: { getCurrentWindow: () => ({ onCloseRequested: () => {} }) },
       webview: { getCurrentWebview: () => ({ onDragDropEvent: async (cb) => { window.__fileDrop = cb; return () => {}; } }) },
     };
-    window.__TOUCHDECK_ICON_BASE__ = new URL("./", location.href).href;
+    window.__2NDSCREEN_ICON_BASE__ = new URL("./", location.href).href;
     window.__firstSel = [1, 2];
     window.confirm = () => true;
     await import("../src/settings.js");

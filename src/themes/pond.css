@@ -141,6 +141,11 @@
 :root[data-theme="pond"] .w-discord { box-shadow: 0 14px 36px rgb(0 0 0 / .25); --dc-join: var(--lavender); }
 :root[data-theme="pond"] :is(.dc-ch, .dc-wait b) { font-family: var(--font-display); font-weight: 400; }
 :root[data-theme="pond"] .dc-person.talking .dc-av { box-shadow: 0 0 0 3px var(--lime), 0 0 16px rgb(182 240 74 / .45); }
+:root[data-theme="pond"] .dc-tab { border-radius: 14px; }
+:root[data-theme="pond"] .dc-tab.on { background: var(--lavender); color: var(--accent-fg); }
+:root[data-theme="pond"] .dc-input { border-radius: 16px; }
+:root[data-theme="pond"] .dc-compose.typing .dc-input { border-color: var(--lavender); box-shadow: 0 0 0 2px rgb(212 204 245 / .3); }
+:root[data-theme="pond"] .dc-send { border-radius: 16px; background: var(--lavender); color: var(--accent-fg); }
 
 :root[data-theme="pond"] .w-weather { padding: 4cqh 5cqw; box-shadow: 0 14px 36px rgb(0 0 0 / .25); }
 :root[data-theme="pond"] .wx-cond { font-family: var(--font-display); font-weight: 400; font-size: min(5.4cqw, 10.5cqh); }
