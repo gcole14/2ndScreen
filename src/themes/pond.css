@@ -173,3 +173,18 @@
 :root[data-theme="pond"] #toast.info::before { background: var(--lime); }
 :root[data-theme="pond"] #toast,
 :root[data-theme="pond"] #toast.info { border-left-color: #333; }
+
+/* T3 Code widget */
+:root[data-theme="pond"] .w-t3 { --t3-ask: var(--orange); }
+:root[data-theme="pond"] .t3-logo { background: var(--lavender); color: var(--accent-fg); border-radius: 10px; }
+:root[data-theme="pond"] .t3-time { font-weight: 400; }
+:root[data-theme="pond"] .t3-title { font-weight: 600; }
+:root[data-theme="pond"] .t3-spin { border-top-color: var(--lavender); }
+:root[data-theme="pond"] .t3-todo-bar i { background: var(--lavender); }
+:root[data-theme="pond"] .t3-card.done .t3-icon { color: var(--lime); }
+:root[data-theme="pond"] .t3-card.done.fresh { background: var(--leaf); border-color: transparent; box-shadow: none; }
+:root[data-theme="pond"] .t3-bar i { background: var(--lime); }
+:root[data-theme="pond"] .t3-meter.mid .t3-bar i { background: var(--gold); }
+:root[data-theme="pond"] .t3-meter.low .t3-bar i { background: var(--orange); }
+:root[data-theme="pond"] .t3-meter.low .t3-mhead b { color: var(--orange); }
+:root[data-theme="pond"] .t3-mhead b { font-family: var(--font-display); font-weight: 400; font-size: 18px; }

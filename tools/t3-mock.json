@@ -1,0 +1,23 @@
+{
+  "installed": true,
+  "open": true,
+  "threads": [
+    { "id": "a", "title": "Discord Messaging and Server Rotation", "project": "SecondScreen", "status": "running", "startedMin": 14,
+      "doing": { "kind": "dynamic_tool", "text": "Run the T3 widget in the deck harness", "active": true },
+      "todo": { "done": 3, "total": 5, "now": "Style the usage meters" }, "ask": null, "lastSaid": null },
+    { "id": "b", "title": "Fix login redirect loop", "project": "pyrmetis-website", "status": "running", "startedMin": 6,
+      "doing": { "kind": "reasoning", "text": "Thinking", "active": false },
+      "ask": { "kind": "permission", "text": "Run git push --force origin main?" }, "todo": null, "lastSaid": null },
+    { "id": "c", "title": "Update Riot API Key", "project": "Jeff-Bot", "status": "completed", "startedMin": 9, "finishedMin": 2,
+      "doing": null, "ask": null, "todo": null, "lastSaid": "Updated RIOT_API_KEY and restarted Jeff; it's answering commands again." },
+    { "id": "d", "title": "Add shader-animated navbar logo", "project": "pyrmetis-website", "status": "failed", "startedMin": 200, "finishedMin": 190,
+      "doing": null, "ask": null, "todo": null, "lastSaid": "Failed to authenticate: OAuth session expired" }
+  ],
+  "limits": [
+    { "provider": "Claude", "plan": "Claude Pro Subscription", "resets": 4,
+      "windows": [ { "id": "five_hour", "label": "Session", "usedPercent": 9, "resetsInMin": 190 },
+                   { "id": "seven_day", "label": "Weekly", "usedPercent": 78, "resetsInMin": 1200 } ] },
+    { "provider": "Grok", "plan": "Grok account",
+      "windows": [ { "id": "subscription", "label": "Weekly", "usedPercent": 93, "resetsInMin": 5000 } ] }
+  ]
+}

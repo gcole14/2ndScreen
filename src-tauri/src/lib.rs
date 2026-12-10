@@ -3,6 +3,7 @@ mod compose;
 mod discord;
 mod fg;
 mod input;
+mod t3;
 mod update;
 mod win;
 
@@ -330,6 +331,12 @@ async fn league_data(state: tauri::State<'_, State>) -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|e| e.to_string())
 }
 
+/// T3 Code: what each thread is doing, what needs you, and plan limits (see t3.rs).
+#[tauri::command]
+async fn t3_status() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(t3::status).await.map_err(|e| e.to_string())?
+}
+
 fn watch_foreground(app: AppHandle) {
     thread::spawn(move || {
         let me = std::process::id();
@@ -648,7 +655,7 @@ pub fn run() {
             get_config, save_config, open_config, send_keys, type_text, key_down, key_up, launch,
             obs_settings, current_foreground, pid_alive, list_windows, league_data, list_displays,
             open_settings, take_settings_selection, place_window, import_icon, deck_log,
-            discord_configure, discord_status, discord_login, discord_rpc, discord_send, deck_focus, app_info, update_check, update_install
+            discord_configure, discord_status, discord_login, discord_rpc, discord_send, deck_focus, app_info, update_check, update_install, t3_status
         ])
         // Custom button images, served to both windows as http://tdicon.localhost/<name>
         .register_uri_scheme_protocol("tdicon", |ctx, request| {

@@ -711,4 +711,154 @@ const discord = {
   },
 };
 
-export const WIDGETS = { now, forecast, discord, league, clock, weather };
+// ------------------------------------------------------------------ T3 Code
+// Reads T3 Code's local data (t3.rs): what each thread is doing, anything
+// waiting on you, finished runs, and the plan limits T3 Code last fetched.
+const T3_EXE = "%LOCALAPPDATA%\\Programs\\t3code\\T3 Code (Beta).exe";
+const span = (ms) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 3600) return mmss(s);
+  return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+};
+const ago = (ms) => {
+  const m = Math.floor(ms / 60_000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  return h < 24 ? `${h}h ago` : `${Math.floor(h / 24)}d ago`;
+};
+const resetTime = (iso) => {
+  const d = new Date(iso);
+  if (isNaN(d)) return "";
+  const soon = d - Date.now() < 20 * 3600_000;
+  return soon ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+    : d.toLocaleDateString([], { weekday: "short" }) + " " + d.toLocaleTimeString([], { hour: "numeric" });
+};
+const T3_ASK = { question: ["❓", "Has a question"], permission: ["🔐", "Needs permission"], secret: ["🔑", "Needs a secret"] };
+
+const t3 = {
+  title: "T3 Code: agents & usage",
+  description: "What your T3 Code threads are working on and for how long, a loud card when one needs you to answer or approve something, a check when it's done, and how much of your plan's limits you have left. Tap a card to bring up T3 Code.",
+  defaults: { recentHours: 12, maxThreads: 4, usage: true, providers: "Claude" },
+  fields: [
+    { key: "recentHours", label: "Show finished threads from the last (hours)", type: "number" },
+    { key: "maxThreads", label: "Most threads to show", type: "number" },
+    { key: "usage", label: "Plan usage left", type: "bool" },
+    { key: "providers", label: "Usage for (comma-separated, blank = all)", type: "text" },
+  ],
+  create(host, o, { invoke }) {
+    host.classList.add("w-t3");
+    let data = null, err = null, alive = true, pollTimer, last = "";
+    // Finished runs you've tapped (so their "Done" stops glowing).
+    const seenKey = "t3-seen";
+    let seen;
+    try { seen = new Set(JSON.parse(localStorage.getItem(seenKey) || "[]")); } catch { seen = new Set(); }
+    const saveSeen = () => { try { localStorage.setItem(seenKey, JSON.stringify([...seen].slice(-50))); } catch {} };
+    const firstLoad = Date.now();
+
+    const poll = async () => {
+      try { data = await invoke("t3_status"); err = null; }
+      catch (e) { err = String(e?.message ?? e); }
+      if (!alive) return;
+      render();
+      pollTimer = setTimeout(poll, document.hidden ? 10_000 : 2000);
+    };
+
+    host.addEventListener("pointerdown", (e) => {
+      const card = e.target.closest(".t3-card");
+      if (!card) return;
+      e.preventDefault();
+      if (card.dataset.done) { seen.add(card.dataset.done); saveSeen(); render(); }
+      invoke("launch", { target: T3_EXE, focus: true }).catch(() => {});
+    });
+
+    function threadCard(t, now) {
+      const started = Date.parse(t.startedAt), finished = Date.parse(t.finishedAt);
+      const where = t.project ? `<span class="t3-proj">${esc(t.project)}</span>` : "";
+      if (t.status === "running") {
+        const ask = t.ask && T3_ASK[t.ask.kind] ? T3_ASK[t.ask.kind] : null;
+        const todo = t.todo ? `<div class="t3-todo"><div class="t3-todo-bar"><i style="width:${Math.round(t.todo.done * 100 / t.todo.total)}%"></i></div>
+          <span>${t.todo.done}/${t.todo.total}${t.todo.now ? ` · ${esc(t.todo.now)}` : ""}</span></div>` : "";
+        if (ask) {
+          return `<div class="t3-card ask"><div class="t3-row"><span class="t3-icon">${ask[0]}</span>
+            <div class="t3-main"><div class="t3-title">${esc(t.title)}</div>${where}</div>
+            <span class="t3-time" data-since="${started}"></span></div>
+            <div class="t3-ask"><b>${ask[1]}</b> ${esc(t.ask.text)}</div></div>`;
+        }
+        const d = t.doing;
+        return `<div class="t3-card run"><div class="t3-row"><span class="t3-icon"><i class="t3-spin"></i></span>
+          <div class="t3-main"><div class="t3-title">${esc(t.title)}</div>${where}</div>
+          <span class="t3-time" data-since="${started}"></span></div>
+          <div class="t3-doing${d?.kind === "reasoning" ? " think" : ""}">${esc(d?.text || "Starting…")}</div>${todo}</div>`;
+      }
+      const failed = t.status !== "completed";
+      const key = `${t.id}@${t.finishedAt}`;
+      // Newly finished (since this deck started, or within 10 minutes) and not tapped yet.
+      const fresh = !seen.has(key) && (finished > firstLoad - 600_000);
+      const took = finished && started ? ` · took ${span(finished - started)}` : "";
+      return `<div class="t3-card ${failed ? "fail" : "done"}${fresh ? " fresh" : ""}" data-done="${esc(key)}">
+        <div class="t3-row"><span class="t3-icon">${failed ? "⚠️" : "✓"}</span>
+        <div class="t3-main"><div class="t3-title">${esc(t.title)}</div>${where}</div>
+        <span class="t3-when">${failed ? (t.status === "failed" ? "Failed" : esc(t.status)) : "Done"} ${ago(now - finished)}${took}</span></div>
+        ${t.lastSaid ? `<div class="t3-said">${esc(t.lastSaid)}</div>` : ""}</div>`;
+    }
+
+    function usageHtml(now) {
+      const want = String(o.providers ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+      const list = (data?.limits ?? []).filter((l) => !want.length || want.some((w) => String(l.provider).toLowerCase().includes(w)));
+      if (!list.length) return "";
+      return `<div class="t3-usage">${list.map((l) => {
+        const stale = now - Date.parse(l.checkedAt) > 30 * 60_000 ? ` <small>as of ${ago(now - Date.parse(l.checkedAt))}</small>` : "";
+        const bars = l.windows.map((w) => {
+          const used = Math.max(0, Math.min(100, Number(w.usedPercent) || 0));
+          const left = Math.round(100 - used);
+          const lvl = left <= 10 ? "low" : left <= 30 ? "mid" : "";
+          return `<div class="t3-meter ${lvl}"><div class="t3-mhead"><span>${esc(w.label)}</span>
+            <b>${left}% left</b></div><div class="t3-bar"><i style="width:${used}%"></i></div>
+            ${w.resetsAt ? `<div class="t3-reset">resets ${esc(resetTime(w.resetsAt))}</div>` : ""}</div>`;
+        }).join("");
+        const extra = l.resets ? `<span class="t3-credits">${l.resets} full reset${l.resets === 1 ? "" : "s"} left</span>` : "";
+        return `<div class="t3-plan"><div class="t3-phead"><b>${esc(l.provider)}</b><span>${esc(l.plan ?? "")}${stale}</span>${extra}</div><div class="t3-meters">${bars}</div></div>`;
+      }).join("")}</div>`;
+    }
+
+    function render() {
+      const now = Date.now();
+      let body;
+      if (err) body = `<div class="t3-empty">Couldn't read T3 Code: ${esc(err)}</div>`;
+      else if (!data) body = `<div class="t3-empty">Loading…</div>`;
+      else if (!data.installed) body = `<div class="t3-empty">T3 Code isn't installed on this PC.</div>`;
+      else {
+        const cutoff = now - (Number(o.recentHours) || 12) * 3600_000;
+        const rank = (t) => (t.status === "running" ? (t.ask ? 0 : 1) : 2);
+        const shown = data.threads
+          .filter((t) => t.status === "running" || Date.parse(t.finishedAt || t.startedAt) >= cutoff)
+          .sort((a, b) => rank(a) - rank(b))
+          .slice(0, Math.max(1, Number(o.maxThreads) || 4));
+        const waiting = shown.filter((t) => t.ask).length, running = shown.filter((t) => t.status === "running").length;
+        const summary = waiting ? `<b class="t3-needs">${waiting} need${waiting === 1 ? "s" : ""} you</b>`
+          : running ? `${running} running` : "All quiet";
+        body = `<div class="t3-head"><span class="t3-logo">T3</span><span class="t3-name">T3 Code</span>
+            <span class="t3-sum">${summary}</span><span class="t3-dot ${data.open ? "on" : ""}" title="${data.open ? "Open" : "Closed"}"></span></div>
+          <div class="t3-list">${shown.map((t) => threadCard(t, now)).join("") ||
+            `<div class="t3-empty">${data.open ? "Nothing running. Start a thread in T3 Code and it shows up here." : "T3 Code is closed."}</div>`}</div>`;
+      }
+      const html = body + (o.usage ? usageHtml(now) : "");
+      host.classList.toggle("needs", !!data?.threads?.some((t) => t.status === "running" && t.ask));
+      if (html !== last) { host.innerHTML = last = html; clocks(); }
+    }
+
+    // Running clocks tick every second, outside the HTML so re-renders stay rare.
+    const clocks = () => {
+      const now = Date.now();
+      for (const el of host.querySelectorAll("[data-since]")) el.textContent = span(now - Number(el.dataset.since));
+    };
+    const tick = setInterval(clocks, 1000);
+
+    render();
+    poll();
+    return { destroy() { alive = false; clearTimeout(pollTimer); clearInterval(tick); } };
+  },
+};
+
+export const WIDGETS = { now, forecast, discord, league, t3, clock, weather };

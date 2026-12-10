@@ -58,6 +58,13 @@
       cfg.widgets.pages = [dw, ...(cfg.widgets.pages ?? []).filter((w) => w.type !== "discord")];
       localStorage.setItem("swipe", "0");
     }
+    // ?t3=1 puts the T3 Code widget first, fed by t3-mock.json (?t3=quiet: nothing running).
+    const tq = q.get("t3");
+    if (tq) {
+      cfg.widgets ??= { top: { type: "now" }, pages: [{ type: "forecast" }] };
+      cfg.widgets.pages = [{ type: "t3", providers: q.get("providers") ?? "Claude" }, ...(cfg.widgets.pages ?? []).filter((w) => w.type !== "t3")];
+      localStorage.setItem("swipe", "0");
+    }
     window.__TAURI__ = {
       core: { invoke: async (cmd, a) => {
         switch (cmd) {
@@ -89,6 +96,15 @@
           case "league_data":
             if (!q.get("fg") && !q.get("league")) throw "not in game"; // ?league=1: a match is running
             return await (await fetch("league-mock.json")).json();
+          case "t3_status": {
+            const m = await (await fetch("t3-mock.json")).json();
+            const ago = (min) => new Date(Date.now() - min * 60_000).toISOString();
+            for (const t of m.threads) { t.startedAt = ago(t.startedMin); t.finishedAt = t.finishedMin != null ? ago(t.finishedMin) : null; }
+            if (tq === "quiet") m.threads = m.threads.filter((t) => t.status !== "running");
+            for (const l of m.limits) { l.checkedAt = ago(1); for (const w of l.windows) w.resetsAt = new Date(Date.now() + w.resetsInMin * 60_000).toISOString(); }
+            return m;
+          }
+          case "launch": return "focused";
           case "obs_settings": return { enabled: false };
           default: return null;
         }
