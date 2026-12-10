@@ -5,7 +5,7 @@ takes focus from your game**: the window is a Win32 "no-activate" tool window,
 so the game stays in the foreground and receives the keystrokes the deck sends.
 
 Install it with `2ndScreen_<version>_x64-setup.exe` from the
-[Releases page](https://github.com/gcole14/SecondScreen/releases) (per-user,
+[Releases page](https://github.com/gcole14/2ndScreen/releases) (per-user,
 no admin prompt). It covers the first non-primary display, stays on top, and
 has a tray icon (Edit buttons / Reload & re-place / Quit). The installed copy
 starts with Windows; turn that off in Settings → Advanced.

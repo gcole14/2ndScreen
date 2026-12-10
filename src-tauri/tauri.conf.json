@@ -52,7 +52,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDMxQUEwQjBEODgyQ0FCODMKUldTRHF5eUlEUXVxTWNSdjBiUjBNNmMvbGo5QmU0OXJzOGp1RFJXV20xTEJaLzhHOCtCWFFLNkkK",
       "endpoints": [
-        "https://github.com/gcole14/SecondScreen/releases/latest/download/latest.json"
+        "https://github.com/gcole14/2ndScreen/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"
