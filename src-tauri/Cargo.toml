@@ -1,6 +1,6 @@
 [package]
 name = "second-screen"
-version = "0.6.0"
+version = "0.6.1"
 description = "Touchscreen macro deck"
 authors = ["you"]
 edition = "2024"
