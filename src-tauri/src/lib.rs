@@ -4,6 +4,7 @@ mod compose;
 mod discord;
 mod fg;
 mod input;
+mod plugins;
 mod t3;
 mod update;
 mod win;
@@ -399,6 +400,55 @@ async fn browser_state(app: AppHandle) -> Value {
     }
 }
 
+// ---- Panel plugins (see plugins.rs and PLUGINS.md): another app's window as a widget page.
+fn config_dir(state: &State) -> PathBuf {
+    state.config_path.parent().map(PathBuf::from).unwrap_or_default()
+}
+
+/// The installed plugins (good manifests), plus the reasons any were refused.
+#[tauri::command]
+fn plugins_list(state: tauri::State<State>) -> Value {
+    let (ok, bad) = plugins::scan(&config_dir(&state));
+    serde_json::json!({
+        "api": plugins::API,
+        "plugins": ok.iter().map(plugins::Manifest::to_json).collect::<Vec<_>>(),
+        "problems": bad.iter().map(|(id, e)| serde_json::json!({ "id": id, "error": e })).collect::<Vec<_>>(),
+    })
+}
+
+/// Put the plugin's panel over the page area (the deck's CSS px). Returns
+/// "shown", "not-running" (start the app) or "not-installed".
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn plugin_place(id: String, x: f64, y: f64, w: f64, h: f64, r: Option<f64>, app: AppHandle, state: tauri::State<'_, State>) -> Result<String, String> {
+    let m = match plugins::find(&config_dir(&state), &id) {
+        Ok(m) => m,
+        Err(e) if e == "not-installed" => return Ok(e),
+        Err(e) => return Err(e),
+    };
+    let deck = app.get_webview_window("main").ok_or("no deck window")?;
+    let origin = deck.inner_position().map_err(|e| e.to_string())?;
+    let scale = deck.scale_factor().map_err(|e| e.to_string())?;
+    let rect = (
+        origin.x + (x * scale).round() as i32,
+        origin.y + (y * scale).round() as i32,
+        (w * scale).round().max(1.0) as i32,
+        (h * scale).round().max(1.0) as i32,
+        (r.unwrap_or(0.0) * scale).round().max(0.0) as i32,
+    );
+    plugins::place(&m, deck_hwnd(&app)?, rect).map(str::to_owned)
+}
+
+#[tauri::command]
+fn plugin_hide(id: String) {
+    plugins::hide(&id);
+}
+
+#[tauri::command]
+fn plugin_launch(id: String, state: tauri::State<State>) -> Result<(), String> {
+    plugins::launch(&plugins::find(&config_dir(&state), &id)?)
+}
+
 /// T3 Code: what each thread is doing, what needs you, and plan limits (see t3.rs).
 #[tauri::command]
 async fn t3_status() -> Result<Value, String> {
@@ -630,8 +680,16 @@ fn watch_config(app: AppHandle, path: PathBuf) {
         let mtime = |p: &PathBuf| fs::metadata(p).and_then(|m| m.modified()).ok();
         let mut last: Option<SystemTime> = mtime(&path);
         let mut last_display = read_config(&path).ok().and_then(|c| c.get("display").cloned());
+        let dir = path.parent().map(PathBuf::from).unwrap_or_default();
+        let mut last_plugins = plugins::signature(&dir);
         loop {
             thread::sleep(Duration::from_millis(500));
+            // An app installed, updated or removed its plugin: reload like a config edit.
+            let sig = plugins::signature(&dir);
+            if sig != last_plugins {
+                last_plugins = sig;
+                let _ = app.emit("config-changed", ());
+            }
             let now = mtime(&path);
             if now != last {
                 last = now;
@@ -725,7 +783,7 @@ pub fn run() {
             open_settings, take_settings_selection, place_window, import_icon, deck_log,
             discord_configure, discord_status, discord_login, discord_rpc, discord_send, deck_focus, app_info, update_check, update_install, t3_status,
             browser_show, browser_place, browser_hide, browser_go, browser_act, browser_keyboard, browser_state,
-            browser_zoom, browser_signin, browser_clear
+            browser_zoom, browser_signin, browser_clear, plugins_list, plugin_place, plugin_hide, plugin_launch
         ])
         // Custom button images, served to both windows as http://tdicon.localhost/<name>
         .register_uri_scheme_protocol("tdicon", |ctx, request| {
@@ -755,6 +813,9 @@ pub fn run() {
                 .danger_accept_invalid_certs(true)
                 .timeout(Duration::from_millis(1500))
                 .build()?;
+            if let Err(e) = plugins::init(&dir) {
+                write_log(&dir, &format!("plugins folder: {e}"));
+            }
             let icons_dir = dir.join("icons");
             fs::create_dir_all(&icons_dir)?;
             app.manage(State {
@@ -794,6 +855,12 @@ pub fn run() {
             watch_displays(app.handle().clone());
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_, e| {
+            // Don't leave a plugin's panel floating where the deck was.
+            if let tauri::RunEvent::Exit = e {
+                plugins::hide_all();
+            }
+        });
 }

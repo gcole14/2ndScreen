@@ -3,7 +3,7 @@
 // game); this window never takes focus.
 
 import { createObs, obsLiveState } from "./obs.js";
-import { WIDGETS } from "./widgets.js";
+import { WIDGETS, loadPlugins } from "./widgets.js";
 import { enableDrag } from "./drag.js";
 import { iconUrl, renderIcon } from "./icons.js";
 import { THEMES } from "./themes.js";
@@ -322,7 +322,7 @@ function mountOne(host, w) {
 }
 
 function mountWidgets() {
-  const key = JSON.stringify([config.widgets, config.browser]);
+  const key = JSON.stringify([config.widgets, config.browser, Object.keys(WIDGETS).filter((k) => k.startsWith("plugin:")).map((k) => WIDGETS[k].plugin)]);
   if (key === mountedKey) return;
   mountedKey = key;
   for (const m of mounted) try { m.destroy?.(); } catch { /* ignore */ }
@@ -340,6 +340,8 @@ function mountWidgets() {
     mountOne(host, w);
     const dot = document.createElement("button");
     dot.title = WIDGETS[w.type]?.title ?? w.type;
+    const accent = WIDGETS[w.type]?.plugin?.accent;
+    if (accent) dot.style.setProperty("--dot-on", accent);
     dot.addEventListener("pointerdown", (e) => { e.preventDefault(); swipedSinceJump = true; setSwipe(i); });
     dots.append(dot);
   });
@@ -517,6 +519,7 @@ async function loadConfig() {
   clearTimeout(retryTimer);
   try {
     config = await invoke("get_config");
+    await loadPlugins(invoke);
     if (!Array.isArray(config.pages) || config.pages.length === 0) throw new Error("config.json needs a \"pages\" list with at least one page.");
     migrateWidgets(config);
   } catch (e) {
@@ -537,9 +540,20 @@ async function loadConfig() {
   if (obs.connected) obs.refresh();
 
   // Re-resolve the active profile against the new config.
+  const prevShow = profile?.show;
   const same = profiles().find((p) => p.name === profile?.name);
   profile = null;
   setProfile(same ?? defaultProfile());
+  // The app in front got a different widget page in this edit (e.g. an app
+  // plugin was just installed for it): swipe there now, not on its next start.
+  if (same?.show && same.show !== prevShow && same !== defaultProfile()) {
+    const i = pagesCfg().findIndex((w) => w.type === same.show);
+    if (i >= 0 && i !== swipeIdx) {
+      jumpBack ??= swipeIdx;
+      swipedSinceJump = false;
+      setSwipe(i, true, false);
+    }
+  }
 }
 
 // ---------------------------------------------------------------- updates
