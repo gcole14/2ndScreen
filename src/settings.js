@@ -1,7 +1,7 @@
 // 2ndScreen settings window: edits config.json. Saving writes the file and
 // the deck reloads it immediately.
 
-import { WIDGETS, LOCATION_FIELDS, WEATHER_DEFAULTS, SEARCH_ENGINES, BROWSER_DEFAULTS, parseLinks } from "./widgets.js";
+import { WIDGETS, loadPlugins, pluginProblems, LOCATION_FIELDS, WEATHER_DEFAULTS, SEARCH_ENGINES, BROWSER_DEFAULTS, parseLinks } from "./widgets.js";
 import { migrateWidgets, widgetOptions } from "./model.js";
 import { createObs } from "./obs.js";
 import { enableDrag } from "./drag.js";
@@ -113,6 +113,7 @@ let dcStatusEl = null;
 
 async function load() {
   const c = await invoke("get_config");
+  await loadPlugins(invoke);
   c.pages ??= [];
   c.profiles ??= [];
   c.layout ??= { widgets: true, widgetSide: "left", widgetWidth: 50 };
@@ -1085,6 +1086,9 @@ function renderWidgets() {
     h("h3", {}, "Swipe pages"),
     pageCards.length ? pageCards : h("p", { class: "subtle" }, "No pages. The top widget fills the widget area."),
     addPage,
+    pluginProblems.length ? h("div", { class: "card", style: { marginTop: "12px" } },
+      h("b", {}, "Some app plugins couldn't be used"),
+      h("ul", {}, pluginProblems.map((p) => h("li", {}, h("code", {}, `plugins\\${p.id}.json`), `: ${p.error}`)))) : null,
     renderProfiles(P));
 }
 
@@ -1256,7 +1260,10 @@ window.addEventListener("keydown", (e) => {
 
 listen("config-changed", async () => {
   const disk = JSON.stringify(await invoke("get_config").catch(() => null));
-  if (disk === savedJson) return; // our own save
+  if (disk === savedJson) { // our own save, or an app installed a plugin
+    await loadPlugins(invoke);
+    return render();
+  }
   if (!isDirty()) return load();
   const bn = $("banner");
   bn.hidden = false;

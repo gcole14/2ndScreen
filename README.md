@@ -62,6 +62,12 @@ there. Press **Save** (Ctrl+S) and the deck updates immediately.
 - **Widgets:** one widget is pinned at the top (by default "Time, date &
   weather"). Below it are pages of widgets: swipe left or right, or tap the
   dots. The weather location is shared by every weather widget.
+- **App plugins:** another app on the PC can add itself as a widget page,
+  showing its own window there (for example a game companion). It installs a
+  small file into `%APPDATA%\com.local.2ndscreen\plugins`, and you add the page
+  in Settings like any other widget. While the app isn't running the page
+  shows an **Open** button. 2ndScreen only places and shows the app's window;
+  touching it never takes focus from your game. How to write one: [PLUGINS.md](PLUGINS.md).
 - **Profiles** are tied to apps by `.exe` name. When one of those apps is in
   front, the deck can swipe to that app's widget page (`show`) and flip the
   buttons to a page (`page`). It stays until that app closes, even if you

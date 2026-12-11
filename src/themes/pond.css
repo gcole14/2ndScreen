@@ -136,7 +136,7 @@
 :root[data-theme="pond"] .nw-icon { filter: none; }
 :root[data-theme="pond"] :is(.fc-htemp, .fc-hi) { font-family: var(--font-display); font-weight: 400; }
 :root[data-theme="pond"] .fc-bar i { background: linear-gradient(90deg, var(--lavender), var(--orange)); }
-:root[data-theme="pond"] #wdots button.on::before { background: var(--lavender); }
+:root[data-theme="pond"] #wdots button.on::before { background: var(--dot-on, var(--lavender)); }
 
 :root[data-theme="pond"] .w-discord { box-shadow: 0 14px 36px rgb(0 0 0 / .25); --dc-join: var(--lavender); }
 :root[data-theme="pond"] :is(.dc-ch, .dc-wait b) { font-family: var(--font-display); font-weight: 400; }

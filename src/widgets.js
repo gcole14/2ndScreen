@@ -1088,4 +1088,109 @@ const browser = {
   },
 };
 
+// ------------------------------------------------------------------ Plugins
+// Another app's own window shown as a page (src-tauri/src/plugins.rs,
+// PLUGINS.md). Each installed manifest becomes a widget type "plugin:<id>".
+// The deck only places the app's window over .pl-view and hides it when the
+// page isn't fully on screen, exactly like the browser widget's page.
+const pluginWidget = (m) => ({
+  title: m.name,
+  description: `${m.description ? `${m.description} ` : ""}Shows ${m.name}'s own window on this page. ${m.name} installed it; to remove it for good, uninstall it there.`,
+  plugin: m,
+  defaults: {},
+  fields: [],
+  create(host, _w, { invoke }) {
+    host.classList.add("w-plugin");
+    if (m.accent) host.style.setProperty("--pl-accent", m.accent);
+    host.innerHTML = `
+      <div class="pl-bar"><span class="pl-dot"></span><span class="pl-name">${esc(m.name)}</span></div>
+      <div class="pl-view"><div class="pl-ph">
+        <div class="pl-ph-title">${esc(m.name)}</div>
+        <div class="pl-ph-msg">Starting…</div>
+        <button class="pl-open" hidden>Open ${esc(m.name)}</button>
+      </div></div>`;
+    const view = host.querySelector(".pl-view"), msg = host.querySelector(".pl-ph-msg"), open = host.querySelector(".pl-open");
+    let alive = true, shown = false, last = "", stableKey = "", stableFor = 0, busy = false, state = "";
+    const say = (st) => {
+      if (st === state) return;
+      state = st;
+      msg.textContent = {
+        "not-running": `${m.name} isn't running.`,
+        "not-installed": `${m.name} isn't installed any more.`,
+        starting: `Starting ${m.name}…`,
+      }[st] ?? st;
+      open.hidden = st !== "not-running";
+    };
+    open.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      say("starting");
+      invoke("plugin_launch", { id: m.id }).catch((err) => { state = ""; say(String(err?.message ?? err)); });
+    });
+
+    const fullyVisible = (r) => {
+      if (document.visibilityState !== "visible" || r.width < 40 || r.height < 40) return false;
+      const clip = host.closest("#wpages")?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+      if (r.left < clip.left - 1 || r.right > clip.right + 1 || r.top < clip.top - 1 || r.bottom > clip.bottom + 1) return false;
+      for (const [fx, fy] of [[0.5, 0.5], [0.08, 0.08], [0.92, 0.08], [0.08, 0.92], [0.92, 0.92]]) {
+        const el = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy);
+        if (!el || !view.contains(el)) return false;
+      }
+      return true;
+    };
+    const hide = () => {
+      if (!shown) return;
+      shown = false;
+      last = "";
+      invoke("plugin_hide", { id: m.id }).catch(() => {});
+    };
+    const sync = () => {
+      if (!alive || busy) return;
+      const r = view.getBoundingClientRect();
+      const key = `${r.left},${r.top},${r.width},${r.height}`;
+      stableFor = key === stableKey ? stableFor + 1 : 0;
+      stableKey = key;
+      if (!(fullyVisible(r) && stableFor >= 1)) return hide();
+      // While it isn't showing yet (app starting), look for its window about once a second.
+      if (!shown && last === key && stableFor % 6 !== 0) return;
+      if (shown && last === key) return;
+      busy = true;
+      invoke("plugin_place", { id: m.id, x: r.left, y: r.top, w: r.width, h: r.height, r: parseFloat(getComputedStyle(view).borderTopLeftRadius) || 0 })
+        .then((st) => {
+          if (!alive) return;
+          shown = st === "shown";
+          last = key;
+          if (!shown && state !== "starting") say(st);
+          if (shown) say("");
+        })
+        .catch((e) => { last = key; say(String(e?.message ?? e)); })
+        .finally(() => { busy = false; });
+    };
+    // Re-send the rect every couple of seconds anyway: the app may have
+    // restarted, or the deck may have moved (the native side ignores repeats).
+    let ticks = 0;
+    const timer = setInterval(() => { if (++ticks % 13 === 0) last = ""; sync(); }, 150);
+    const onResize = () => { last = ""; sync(); };
+    addEventListener("resize", onResize);
+    document.addEventListener("visibilitychange", sync);
+    return {
+      destroy() {
+        alive = false;
+        clearInterval(timer);
+        removeEventListener("resize", onResize);
+        document.removeEventListener("visibilitychange", sync);
+        invoke("plugin_hide", { id: m.id }).catch(() => {});
+      },
+    };
+  },
+});
+
 export const WIDGETS = { now, forecast, discord, league, t3, browser, clock, weather };
+
+/// Replace the plugin widget types with the installed ones (plugins_list).
+export let pluginProblems = []; // manifests that were refused: { id, error }
+export function setPlugins(list) {
+  pluginProblems = list?.problems ?? [];
+  for (const k of Object.keys(WIDGETS)) if (k.startsWith("plugin:")) delete WIDGETS[k];
+  for (const m of list?.plugins ?? []) WIDGETS[`plugin:${m.id}`] = pluginWidget(m);
+}
+export const loadPlugins = (invoke) => invoke("plugins_list").then(setPlugins).catch(() => setPlugins(null));

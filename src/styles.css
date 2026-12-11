@@ -133,7 +133,7 @@ html, body {
 #wdots[hidden] { display: none; }
 #wdots button { width: 30px; height: 22px; padding: 0; border: 0; background: none; display: grid; place-items: center; cursor: pointer; }
 #wdots button::before { content: ""; width: 8px; height: 8px; border-radius: 999px; background: var(--muted); opacity: .45; transition: width .25s, opacity .25s; }
-#wdots button.on::before { width: 22px; opacity: 1; background: var(--text); }
+#wdots button.on::before { width: 22px; opacity: 1; background: var(--dot-on, var(--text)); }
 /* While the buttons are peeked, keep just the time and weather on top. */
 body.peeking #wpages { display: none; }
 
@@ -706,3 +706,16 @@ body.is-dragging .key { animation: none; }
 .br-ph-icon { font-size: 54px; opacity: .6; }
 .br-ph-title { font-size: 20px; color: var(--soft); max-width: 40ch; }
 .br-ph-url { font-size: 14px; }
+
+/* ---- Plugin panels (another app's window laid over .pl-view, see PLUGINS.md).
+   The bar is only there to swipe on, so it's hidden when there's one page. */
+.w-plugin { --pl-accent: var(--accent); display: flex; flex-direction: column; gap: 6px; height: 100%; }
+.pl-bar { flex-shrink: 0; height: 26px; display: flex; align-items: center; gap: 8px; padding: 0 4px; color: var(--soft); font: 650 14px var(--font); }
+.pl-dot { width: 10px; height: 10px; border-radius: 999px; background: var(--pl-accent); }
+#widgets:has(#wdots[hidden]) .pl-bar { display: none; }
+.pl-view { flex: 1 1 auto; min-height: 0; border-radius: 14px; overflow: hidden; background: #18181c; border: var(--card-border); }
+.pl-ph { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--muted); text-align: center; padding: 20px; }
+.pl-ph-title { font: var(--display-weight) 26px var(--font-display); color: var(--soft); }
+.pl-ph-msg { font-size: 16px; }
+.pl-open { height: 52px; padding: 0 26px; border-radius: 999px; border: 0; background: var(--pl-accent); color: #fff; font: 650 17px var(--font); }
+.pl-open:active { filter: brightness(1.2); }
