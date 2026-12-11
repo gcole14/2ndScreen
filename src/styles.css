@@ -679,8 +679,8 @@ body.is-dragging .key { animation: none; }
 .t3-phead b { font-size: 17px; color: var(--text); }
 .t3-credits { margin-left: auto; }
 .t3-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px 18px; }
-.t3-mhead { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); }
-.t3-mhead b { color: var(--text); font-size: 16px; }
+.t3-mhead { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); gap: 8px; align-items: baseline; }
+.t3-mhead b { color: var(--text); font-size: 16px; white-space: nowrap; }
 .t3-bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 5px 0 3px; }
 .t3-bar i { display: block; height: 100%; background: var(--ok); border-radius: 4px; }
 .t3-meter.mid .t3-bar i { background: var(--gold); }

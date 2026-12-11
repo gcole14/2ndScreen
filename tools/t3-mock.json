@@ -17,6 +17,14 @@
     { "provider": "Claude", "plan": "Claude Pro Subscription", "resets": 4,
       "windows": [ { "id": "five_hour", "label": "Session", "usedPercent": 9, "resetsInMin": 190 },
                    { "id": "seven_day", "label": "Weekly", "usedPercent": 78, "resetsInMin": 1200 } ] },
+    { "provider": "Codex", "plan": "ChatGPT Business Subscription",
+      "windows": [ { "id": "primary", "label": "Session", "usedPercent": 7, "resetsInMin": 160 },
+                   { "id": "secondary", "label": "Weekly", "usedPercent": 1, "resetsInMin": 9800 } ] },
+    { "provider": "Antigravity", "plan": "Google account",
+      "windows": [ { "id": "gemini-5h", "label": "Gemini Models · 5-hour", "usedPercent": 23, "resetsInMin": 110 },
+                   { "id": "gemini-weekly", "label": "Gemini Models · Weekly", "usedPercent": 75, "resetsInMin": 4500 },
+                   { "id": "3p-5h", "label": "Claude and GPT models · 5-hour", "usedPercent": 0 },
+                   { "id": "3p-weekly", "label": "Claude and GPT models · Weekly", "usedPercent": 0 } ] },
     { "provider": "Grok", "plan": "Grok account",
       "windows": [ { "id": "subscription", "label": "Weekly", "usedPercent": 93, "resetsInMin": 5000 } ] }
   ]

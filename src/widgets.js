@@ -739,12 +739,12 @@ const T3_ASK = { question: ["❓", "Has a question"], permission: ["🔐", "Need
 const t3 = {
   title: "T3 Code: agents & usage",
   description: "What your T3 Code threads are working on and for how long, a loud card when one needs you to answer or approve something, a check when it's done, and how much of your plan's limits you have left. Tap a card to bring up T3 Code.",
-  defaults: { recentHours: 12, maxThreads: 4, usage: true, providers: "Claude" },
+  defaults: { recentHours: 12, maxThreads: 4, usage: true, providers: "Claude, Codex, Antigravity" },
   fields: [
     { key: "recentHours", label: "Show finished threads from the last (hours)", type: "number" },
     { key: "maxThreads", label: "Most threads to show", type: "number" },
     { key: "usage", label: "Plan usage left", type: "bool" },
-    { key: "providers", label: "Usage for (comma-separated, blank = all)", type: "text" },
+    { key: "providers", label: "Usage for (comma-separated, in order; * = all)", type: "text" },
   ],
   create(host, o, { invoke }) {
     host.classList.add("w-t3");
@@ -804,8 +804,13 @@ const t3 = {
     }
 
     function usageHtml(now) {
+      // Providers in the order listed ("*" or "all" = every one T3 Code has limits for, A-Z).
       const want = String(o.providers ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
-      const list = (data?.limits ?? []).filter((l) => !want.length || want.some((w) => String(l.provider).toLowerCase().includes(w)));
+      const every = !want.length || want.some((w) => w === "*" || w === "all");
+      const slot = (l) => want.findIndex((w) => String(l.provider).toLowerCase().includes(w));
+      const list = (data?.limits ?? [])
+        .filter((l) => every || slot(l) >= 0)
+        .sort((a, b) => (every ? 0 : slot(a) - slot(b)));
       if (!list.length) return "";
       return `<div class="t3-usage">${list.map((l) => {
         const stale = now - Date.parse(l.checkedAt) > 30 * 60_000 ? ` <small>as of ${ago(now - Date.parse(l.checkedAt))}</small>` : "";
