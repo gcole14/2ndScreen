@@ -45,7 +45,10 @@ fn threads(db: &std::path::Path) -> rusqlite::Result<Vec<Value>> {
     let c = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
     c.busy_timeout(std::time::Duration::from_millis(500))?;
 
-    // Each live thread's latest run, newest activity first.
+    // Each live thread's latest run, newest activity first. Threads cleared
+    // (settled) in T3 Code drop off until a new run starts after the clear;
+    // snoozed threads stay hidden until the snooze ends. Times are ISO-8601 UTC
+    // with milliseconds, so they compare as strings.
     let mut stmt = c.prepare(
         "SELECT t.thread_id, t.title, p.title, r.run_id, r.status, r.requested_at, r.completed_at
          FROM orchestration_v2_projection_threads t
@@ -53,6 +56,12 @@ fn threads(db: &std::path::Path) -> rusqlite::Result<Vec<Value>> {
            AND r.ordinal = (SELECT max(ordinal) FROM orchestration_v2_projection_runs WHERE thread_id = t.thread_id)
          LEFT JOIN projection_projects p ON p.project_id = t.project_id
          WHERE t.archived_at IS NULL AND t.deleted_at IS NULL
+           AND NOT (
+             json_extract(t.payload_json, '$.settledAt') IS NOT NULL
+             AND coalesce(json_extract(t.payload_json, '$.settledOverride'), 'settled') = 'settled'
+             AND r.requested_at <= json_extract(t.payload_json, '$.settledAt')
+           )
+           AND coalesce(json_extract(t.payload_json, '$.snoozedUntil'), '') <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
          ORDER BY coalesce(r.completed_at, r.requested_at) DESC
          LIMIT 8",
     )?;
